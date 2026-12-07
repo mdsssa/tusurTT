@@ -7,7 +7,7 @@ instead of scraping HTML.
 ## Features
 
 - Faculty and group registration with validation against the timetable site
-- Inline-button menu for schedules, settings, registration, and friends
+- Inline-button menu for schedules, profile, registration, and friends
 - Friends list with their own faculty/group schedules
 - Daily schedule delivery at a configured time (default `20:00`, `Asia/Tomsk`)
 - On-demand schedule for today, tomorrow, and the current week
@@ -61,15 +61,13 @@ Settings are read from `.env`:
 |---|---|
 | `/start` | Open the main menu (register on first launch) |
 | `/menu` | Open the main menu |
-| `/register` | Change faculty and group |
+| `/register` | Re-register with another faculty and group |
 | `/today` | Schedule for today |
 | `/tomorrow` | Schedule for tomorrow |
 | `/week` | Schedule for the current week |
 | `/friends` | Friends list and their schedules |
 | `/time 21:30` | Set the daily delivery time |
-| `/faculty fit` | Change faculty |
-| `/group 025` | Change group |
-| `/settings` | Show current settings |
+| `/profile` | Show profile and delivery settings |
 | `/cancel` | Cancel registration |
 | `/stop` | Unsubscribe |
 

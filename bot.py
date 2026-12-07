@@ -42,9 +42,7 @@ COMMANDS = [
     ("week", "расписание на неделю"),
     ("friends", "расписание друзей"),
     ("time", "время рассылки, например /time 21:30"),
-    ("faculty", "сменить факультет"),
-    ("group", "сменить группу"),
-    ("settings", "настройки"),
+    ("profile", "профиль"),
     ("cancel", "отменить действие"),
     ("stop", "отписаться от рассылки"),
     ("help", "справка"),
@@ -166,7 +164,7 @@ def main() -> None:
             [
                 [("Сегодня", "menu:today"), ("Завтра", "menu:tomorrow")],
                 [("Неделя", "menu:week"), ("Друзья", "menu:friends")],
-                [("Настройки", "menu:settings")],
+                [("Профиль", "menu:profile")],
             ]
         )
 
@@ -197,12 +195,12 @@ def main() -> None:
     def menu_button_keyboard() -> InlineKeyboardMarkup:
         return make_keyboard([[("Открыть меню", "menu:main")]])
 
-    def settings_keyboard() -> InlineKeyboardMarkup:
+    def profile_keyboard() -> InlineKeyboardMarkup:
         return make_keyboard(
             [
-                [("Сменить группу", "settings:group"), ("Изменить время", "settings:time")],
-                [("Сменить факультет", "reg:start")],
-                [("Отписаться", "settings:stop")],
+                [("Изменить время", "profile:time")],
+                [("Перерегистрация", "reg:start")],
+                [("Отписаться", "profile:stop")],
                 [("В главное меню", "menu:main")],
             ]
         )
@@ -315,14 +313,15 @@ def main() -> None:
             "Выбери раздел:"
         )
 
-    def settings_text(prefs: dict) -> str:
+    def profile_text(prefs: dict) -> str:
         code = faculty_of(prefs)
         return (
-            "<b>Настройки</b>\n\n"
+            "<b>Профиль</b>\n\n"
             f"Факультет: {html.escape(faculty_name(code))} ({html.escape(code)})\n"
             f"Группа: {html.escape(group_of(prefs))}\n"
             f"Время рассылки: {html.escape(str(prefs.get('send_time', config.DEFAULT_SEND_TIME)))}\n"
-            f"Часовой пояс: {html.escape(config.TIMEZONE)}"
+            f"Часовой пояс: {html.escape(config.TIMEZONE)}\n\n"
+            "Чтобы сменить факультет и группу, пройди перерегистрацию."
         )
 
     # ------------------------------------------------------------------
@@ -356,15 +355,15 @@ def main() -> None:
                 chat_id, text, reply_markup=keyboard, disable_web_page_preview=True
             )
 
-    def view_settings(
+    def view_profile(
         chat_id: int | str, call: telebot.types.CallbackQuery | None = None
     ) -> None:
         prefs = store.get(chat_id)
         if prefs is None:
             view_registration(chat_id, call)
             return
-        text = settings_text(prefs)
-        keyboard = settings_keyboard()
+        text = profile_text(prefs)
+        keyboard = profile_keyboard()
         if call is not None:
             render(call, text, keyboard)
         else:
@@ -707,7 +706,6 @@ def main() -> None:
             pending[chat_id] = {
                 "step": "group",
                 "faculty": faculty,
-                "mode": "register",
             }
         text = (
             f"Факультет: <b>{html.escape(faculty_name(faculty))}</b> "
@@ -715,33 +713,6 @@ def main() -> None:
             "Введи номер группы, например <b>025</b>."
         )
         keyboard = cancel_keyboard(back)
-        if call is not None:
-            render(call, text, keyboard)
-        else:
-            bot.send_message(
-                chat_id, text, reply_markup=keyboard, disable_web_page_preview=True
-            )
-
-    def ask_group_change(
-        chat_id: int | str, call: telebot.types.CallbackQuery | None = None
-    ) -> None:
-        prefs = store.get(chat_id)
-        if prefs is None:
-            view_registration(chat_id, call)
-            return
-        with pending_lock:
-            pending[chat_id] = {
-                "step": "group",
-                "faculty": faculty_of(prefs),
-                "mode": "group",
-            }
-        text = (
-            f"Факультет: <b>{html.escape(faculty_name(faculty_of(prefs)))}</b> "
-            f"({html.escape(faculty_of(prefs))}).\n\n"
-            f"Текущая группа: <b>{html.escape(group_of(prefs))}</b>.\n"
-            "Введи новый номер группы."
-        )
-        keyboard = cancel_keyboard("settings:back")
         if call is not None:
             render(call, text, keyboard)
         else:
@@ -774,23 +745,15 @@ def main() -> None:
 
     def save_registration(chat_id: int | str, group: str, state: dict[str, str]) -> None:
         faculty = state.get("faculty") or config.FACULTY
-        mode = state.get("mode", "register")
         store.update(chat_id, faculty=faculty, group=group)
         clear_pending(chat_id)
-
-        if mode == "register":
-            bot.send_message(
-                chat_id,
-                "Регистрация завершена.\n"
-                f"Факультет: <b>{html.escape(faculty_name(faculty))}</b> "
-                f"({html.escape(faculty)})\n"
-                f"Группа: <b>{html.escape(group)}</b>",
-            )
-        else:
-            bot.send_message(
-                chat_id,
-                f"Группа изменена на <b>{html.escape(group)}</b>.",
-            )
+        bot.send_message(
+            chat_id,
+            "Регистрация завершена.\n"
+            f"Факультет: <b>{html.escape(faculty_name(faculty))}</b> "
+            f"({html.escape(faculty)})\n"
+            f"Группа: <b>{html.escape(group)}</b>",
+        )
         view_main(chat_id)
 
     def save_time(chat_id: int | str, normalized: str) -> None:
@@ -800,7 +763,7 @@ def main() -> None:
             chat_id,
             f"Время рассылки изменено на <b>{normalized}</b> ({html.escape(config.TIMEZONE)}).",
         )
-        view_settings(chat_id)
+        view_profile(chat_id)
 
     def require_registration(message: telebot.types.Message) -> bool:
         if store.get(message.chat.id) is not None:
@@ -905,63 +868,11 @@ def main() -> None:
             return
         save_time(message.chat.id, normalized)
 
-    @bot.message_handler(commands=["faculty"])
-    def cmd_faculty(message: telebot.types.Message) -> None:
+    @bot.message_handler(commands=["profile", "settings"])
+    def cmd_profile(message: telebot.types.Message) -> None:
         if not require_registration(message):
             return
-        parts = message.text.split(maxsplit=1)
-        if len(parts) < 2:
-            view_registration(message.chat.id)
-            return
-        faculty = parts[1].strip().lower()
-        if not config.is_valid_faculty(faculty):
-            bot.reply_to(message, "Некорректный факультет. Пример: <code>/faculty fit</code>")
-            return
-        prefs = store.get(message.chat.id) or {}
-        group = group_of(prefs)
-        try:
-            client.get_lessons(group=group, faculty=faculty, force=True)
-        except TimetableError as exc:
-            LOG.warning("Не удалось проверить %s/%s: %s", faculty, group, exc)
-            bot.reply_to(
-                message,
-                "Не удалось найти расписание для этого факультета и текущей группы.\n"
-                "Смени факультет и группу через /register.",
-            )
-            return
-        store.update(message.chat.id, faculty=faculty)
-        bot.reply_to(message, "Факультет изменён.")
-        view_settings(message.chat.id)
-
-    @bot.message_handler(commands=["group"])
-    def cmd_group(message: telebot.types.Message) -> None:
-        if not require_registration(message):
-            return
-        parts = message.text.split(maxsplit=1)
-        if len(parts) < 2:
-            ask_group_change(message.chat.id)
-            return
-        group = parts[1].strip()
-        if not config.is_valid_group(group):
-            bot.reply_to(message, "Некорректная группа. Пример: <code>/group 025</code>")
-            return
-        prefs = store.get(message.chat.id) or {}
-        faculty = faculty_of(prefs)
-        try:
-            client.get_lessons(group=group, faculty=faculty, force=True)
-        except TimetableError as exc:
-            LOG.warning("Не удалось проверить %s/%s: %s", faculty, group, exc)
-            bot.reply_to(message, "Не удалось найти такую группу. Проверь номер.")
-            return
-        store.update(message.chat.id, group=group)
-        bot.reply_to(message, "Группа изменена.")
-        view_settings(message.chat.id)
-
-    @bot.message_handler(commands=["settings"])
-    def cmd_settings(message: telebot.types.Message) -> None:
-        if not require_registration(message):
-            return
-        view_settings(message.chat.id)
+        view_profile(message.chat.id)
 
     @bot.message_handler(commands=["stop"])
     def cmd_stop(message: telebot.types.Message) -> None:
@@ -1088,8 +999,8 @@ def main() -> None:
                     view_day(chat_id, today() + timedelta(days=1), "Расписание на завтра", call)
                 elif data == "menu:week":
                     view_week(chat_id, call)
-                elif data == "menu:settings":
-                    view_settings(chat_id, call)
+                elif data in ("menu:profile", "menu:settings"):
+                    view_profile(chat_id, call)
                 elif data == "menu:friends":
                     view_friends(chat_id, call)
                 else:
@@ -1102,17 +1013,25 @@ def main() -> None:
                     target = today()
                 view_day(chat_id, target, "Расписание", call)
 
+            elif data == "profile:time":
+                ask_time(chat_id, call, back="profile:back")
+
+            elif data == "profile:back":
+                clear_pending(chat_id)
+                view_profile(chat_id, call)
+
             elif data == "settings:group":
-                ask_group_change(chat_id, call)
+                # Старые сообщения с кнопкой смены группы: ведём в перерегистрацию.
+                view_registration(chat_id, call)
 
             elif data == "settings:time":
-                ask_time(chat_id, call, back="settings:back")
+                ask_time(chat_id, call, back="profile:back")
 
             elif data == "settings:back":
                 clear_pending(chat_id)
-                view_settings(chat_id, call)
+                view_profile(chat_id, call)
 
-            elif data == "settings:stop":
+            elif data in ("profile:stop", "settings:stop"):
                 clear_pending(chat_id)
                 removed = store.remove(chat_id)
                 text = "Рассылка отключена." if removed else "Ты и так не подписан."
