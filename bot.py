@@ -310,7 +310,7 @@ def main() -> None:
         code = faculty_of(prefs)
         return (
             "<b>Главное меню</b>\n\n"
-            f"Факультет: {html.escape(faculty_name(code))} ({html.escape(code)})\n"
+            f"Факультет: {html.escape(faculty_name(code))}\n"
             f"Группа: {html.escape(group_of(prefs))}\n"
             f"Рассылка: {html.escape(str(prefs.get('send_time', config.DEFAULT_SEND_TIME)))}, "
             f"{html.escape(config.TIMEZONE)}"
@@ -322,7 +322,7 @@ def main() -> None:
         code = faculty_of(prefs)
         return (
             "<b>Профиль</b>\n\n"
-            f"Факультет: {html.escape(faculty_name(code))} ({html.escape(code)})\n"
+            f"Факультет: {html.escape(faculty_name(code))}\n"
             f"Группа: {html.escape(group_of(prefs))}\n"
             f"Время рассылки: {html.escape(str(prefs.get('send_time', config.DEFAULT_SEND_TIME)))}\n"
             f"Ежедневная рассылка: {'включена' if prefs.get('subscribed', True) else 'выключена'}\n"
@@ -438,8 +438,7 @@ def main() -> None:
         group = html.escape(str(friend["group"]))
         text = (
             f"<b>{name}</b>\n"
-            f"{html.escape(faculty_name(faculty))} ({html.escape(faculty)}), "
-            f"группа {group}\n\n"
+            f"{html.escape(faculty_name(faculty))}, группа {group}\n\n"
             "Выбери день:"
         )
         keyboard = make_keyboard(
@@ -602,8 +601,7 @@ def main() -> None:
         with pending_lock:
             pending[chat_id] = {"step": "friend_group", "faculty": faculty}
         text = (
-            f"Факультет: <b>{html.escape(faculty_name(faculty))}</b> "
-            f"({html.escape(faculty)}).\n\n"
+            f"Факультет: <b>{html.escape(faculty_name(faculty))}</b>.\n\n"
             "Введи номер группы друга, например <b>025</b>."
         )
         keyboard = cancel_keyboard("friend:cancel")
@@ -627,8 +625,8 @@ def main() -> None:
                 "group": group,
             }
         text = (
-            f"Факультет: <b>{html.escape(faculty_name(faculty))}</b> "
-            f"({html.escape(faculty)}), группа <b>{html.escape(group)}</b>.\n\n"
+            f"Факультет: <b>{html.escape(faculty_name(faculty))}</b>, "
+            f"группа <b>{html.escape(group)}</b>.\n\n"
             "Введи имя друга."
         )
         keyboard = cancel_keyboard("friend:cancel")
@@ -666,8 +664,8 @@ def main() -> None:
         clear_pending(chat_id)
         bot.send_message(
             chat_id,
-            f"Друг добавлен: <b>{html.escape(name[:50])}</b> "
-            f"({html.escape(group)}).",
+            f"Друг добавлен: <b>{html.escape(name[:50])}</b>, "
+            f"группа {html.escape(group)}.",
         )
         view_friends(chat_id)
 
@@ -714,8 +712,7 @@ def main() -> None:
                 "faculty": faculty,
             }
         text = (
-            f"Факультет: <b>{html.escape(faculty_name(faculty))}</b> "
-            f"({html.escape(faculty)}).\n\n"
+            f"Факультет: <b>{html.escape(faculty_name(faculty))}</b>.\n\n"
             "Введи номер группы, например <b>025</b>."
         )
         keyboard = cancel_keyboard(back)
@@ -756,8 +753,7 @@ def main() -> None:
         bot.send_message(
             chat_id,
             "Регистрация завершена.\n"
-            f"Факультет: <b>{html.escape(faculty_name(faculty))}</b> "
-            f"({html.escape(faculty)})\n"
+            f"Факультет: <b>{html.escape(faculty_name(faculty))}</b>\n"
             f"Группа: <b>{html.escape(group)}</b>",
         )
         view_main(chat_id)
