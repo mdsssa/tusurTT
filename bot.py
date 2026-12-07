@@ -33,6 +33,19 @@ from timetable import (
 
 LOG = logging.getLogger("tusur-bot")
 
+# До полудня отправляем расписание на сегодня, после — на завтра.
+# Если бот был выключен, догоняем отправку только в течение 4 часов.
+DAY_SWITCH_HOUR = 12
+CATCHUP_WINDOW = timedelta(hours=4)
+
+
+def delivery_target(moment: datetime, send_time: str) -> tuple[date, str]:
+    hours = int(send_time.split(":", 1)[0])
+    if hours < DAY_SWITCH_HOUR:
+        return moment.date(), "Расписание на сегодня"
+    return moment.date() + timedelta(days=1), "Расписание на завтра"
+
+
 COMMANDS = [
     ("start", "главное меню"),
     ("menu", "главное меню"),
@@ -1199,7 +1212,6 @@ def main() -> None:
         LOG.info("Планировщик запущен (тик %s с)", config.SCHEDULER_TICK)
         while not stop_event.wait(config.SCHEDULER_TICK):
             now = datetime.now(tz)
-            minutes_now = now.hour * 60 + now.minute
             for chat_id, prefs in store.all():
                 if not prefs.get("subscribed", True):
                     continue
@@ -1209,22 +1221,38 @@ def main() -> None:
                 if send_time is None:
                     continue
                 hours, minutes = map(int, send_time.split(":"))
-                if minutes_now < hours * 60 + minutes:
+                scheduled = now.replace(
+                    hour=hours, minute=minutes, second=0, microsecond=0
+                )
+                if now < scheduled:
                     continue
-                if prefs.get("last_sent") == now.date().isoformat():
+                if now - scheduled > CATCHUP_WINDOW:
                     continue
+
+                target, heading = delivery_target(scheduled, send_time)
+                last_sent = prefs.get("last_sent")
+                if last_sent:
+                    try:
+                        if date.fromisoformat(last_sent) >= target:
+                            continue
+                    except ValueError:
+                        LOG.warning(
+                            "Некорректная дата last_sent у чата %s: %r",
+                            chat_id,
+                            last_sent,
+                        )
+
                 if time.monotonic() - last_attempt.get(chat_id, 0.0) < 600:
                     continue
 
                 last_attempt[chat_id] = time.monotonic()
-                target = now.date() + timedelta(days=1)
                 try:
                     lessons = client.get_lessons(
                         group=group_of(prefs), faculty=faculty_of(prefs)
                     )
-                    text = format_day_message(lessons, target, tz, "Расписание на завтра")
+                    text = format_day_message(lessons, target, tz, heading)
                     send_long(chat_id, text, menu_button_keyboard())
-                    store.mark_sent(chat_id, now.date())
+                    store.mark_delivered(chat_id, target)
                 except ApiTelegramException as exc:
                     handle_blocked(chat_id, exc)
                     LOG.exception("Telegram API отказал для чата %s", chat_id)

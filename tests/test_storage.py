@@ -62,7 +62,7 @@ class StoreTests(unittest.TestCase):
     def test_update_mark_and_remove(self) -> None:
         self.store.ensure(1)
         self.store.update(1, faculty="fet", group="8-123", send_time="21:30")
-        self.store.mark_sent(1, date(2026, 12, 8))
+        self.store.mark_delivered(1, date(2026, 12, 8))
 
         prefs = self.store.get(1)
         self.assertEqual(prefs["faculty"], "fet")

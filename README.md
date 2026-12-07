@@ -54,6 +54,8 @@ Settings are read from `.env`:
 | `MAX_FRIENDS` | `10` | Maximum friends per chat |
 | `HTTP_TIMEOUT` | `20` | Timetable request timeout, seconds |
 
+Delivery before `12:00` sends today's schedule; from `12:00` onward it sends tomorrow's.
+
 Profiles, friends, and subscriptions are stored in SQLite (`bot.db`).
 An existing `subscribers.json` is migrated automatically on first start.
 

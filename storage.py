@@ -296,5 +296,6 @@ class SubscriberStore:
             self._conn.commit()
             return cursor.rowcount > 0
 
-    def mark_sent(self, chat_id: int | str, day: date) -> None:
-        self.update(chat_id, last_sent=day.isoformat())
+    def mark_delivered(self, chat_id: int | str, target: date) -> None:
+        """Запоминает дату расписания, которое уже отправлено."""
+        self.update(chat_id, last_sent=target.isoformat())
