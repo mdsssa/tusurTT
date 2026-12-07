@@ -1,152 +1,82 @@
-# Бот расписания ТУСУР
+# TUSUR Timetable Bot
 
-Telegram-бот на `pyTelegramBotAPI` (telebot), который каждый день присылает
-расписание занятий на следующий день. При первом запуске бот просит указать
-факультет и группу, например `fit` и `025`
-([пример](https://timetable.tusur.ru/faculties/fit/groups/025)).
+Telegram bot that sends the next day's class schedule for a TUSUR faculty and group.
+It uses the official iCal export (`https://timetable.tusur.ru/faculties/{faculty}/groups/{group}.ics`)
+instead of scraping HTML.
 
-## Что умеет
+## Features
 
-- Регистрация: `/register` — ввести свой факультет и группу.
-- Каждый день в заданное время отправляет расписание на завтра.
-- `/today`, `/tomorrow`, `/week` — расписание по запросу.
-- `/time 21:30` — изменить время ежедневной рассылки.
-- `/faculty fit`, `/group 025` — быстро сменить факультет или группу.
-- `/stop` — отписаться, `/start` — подписаться снова.
-- Если бот был выключен в момент рассылки и запущен снова в тот же вечер,
-  он догонит пропущенную отправку.
-- Если запустить бота утром, сегодняшнее расписание можно посмотреть
-  командой `/today`.
+- Faculty and group registration with validation against the timetable site
+- Daily schedule delivery at a configured time (default `20:00`, `Asia/Tomsk`)
+- On-demand schedule for today, tomorrow, and the current week
+- Per-chat faculty, group, and delivery time
+- Multi-user support with a JSON subscriber file
 
-Данные берутся из официального iCal-экспорта сайта:
-`https://timetable.tusur.ru/faculties/fit/groups/025.ics`.
-В нём уже есть точные даты и время занятий на весь семестр, поэтому не нужно
-парсить HTML-таблицу.
+## Requirements
 
-## Быстрый старт
+- Python 3.10+
+- A bot token from [@BotFather](https://t.me/BotFather)
 
-Нужен Python 3.10+.
+## Setup
 
 ```bash
+git clone https://github.com/mdsssa/tusurTT.git
 cd tusurTT
 
-# .venv уже создан в этом проекте; на новой машине: python3 -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
 
-cp .env.example .env             # Windows: copy .env.example .env
+cp .env.example .env
 ```
 
-1. Открой [@BotFather](https://t.me/BotFather), выполни `/newbot` и получи токен.
-2. Вставь токен в `.env` вместо `123456789:AAExampleTokenReplaceMe`.
-   Можно вручную, а можно запустить мастер — он проверит токен и сохранит его:
+Put the bot token into `.env` (or run `.venv/bin/python setup.py` to validate and save it),
+then start the bot:
 
 ```bash
-python setup.py
+.venv/bin/python bot.py
 ```
 
-3. Проверь, что расписание скачивается и форматируется:
+## Configuration
 
-```bash
-python preview.py tomorrow
-python preview.py week
-```
+Settings are read from `.env`:
 
-4. Запусти бота:
-
-```bash
-python bot.py
-```
-
-5. Найди своего бота в Telegram и нажми `/start`. Бот попросит ввести код
-   факультета (например, `fit`) и номер группы (например, `025`), запомнит
-   чат и пришлёт расписание на завтра. Дальше рассылка идёт автоматически.
-
-Код факультета и номер группы видны в адресе сайта:
-`https://timetable.tusur.ru/faculties/fit/groups/025`.
-
-## Настройки
-
-Все настройки — в `.env` (см. `.env.example`):
-
-| Переменная | По умолчанию | Описание |
+| Variable | Default | Description |
 |---|---|---|
-| `BOT_TOKEN` | — | Токен от @BotFather, обязателен |
-| `FACULTY` | `fit` | Факультет в адресе сайта |
-| `GROUP` | `025` | Группа по умолчанию |
-| `SEND_TIME` | `20:00` | Время ежедневной рассылки |
-| `TIMEZONE` | `Asia/Tomsk` | Часовой пояс для расписания и рассылки |
-| `DATA_FILE` | `subscribers.json` | Файл со списком подписчиков |
-| `CACHE_TTL` | `1800` | Сколько секунд кэшировать iCal |
-| `SCHEDULER_TICK` | `30` | Как часто проверять время рассылки, сек |
-| `HTTP_TIMEOUT` | `20` | Таймаут запроса к сайту, сек |
+| `BOT_TOKEN` | — | Bot token from @BotFather, required |
+| `FACULTY` | `fit` | Default faculty code |
+| `GROUP` | `025` | Default group number |
+| `SEND_TIME` | `20:00` | Daily delivery time |
+| `TIMEZONE` | `Asia/Tomsk` | Timezone for schedules and delivery |
+| `DATA_FILE` | `subscribers.json` | Subscriber storage |
+| `CACHE_TTL` | `1800` | iCal cache lifetime, seconds |
+| `SCHEDULER_TICK` | `30` | Delivery check interval, seconds |
+| `HTTP_TIMEOUT` | `20` | Timetable request timeout, seconds |
 
-Время в `/time` и `SEND_TIME` — по часовому поясу `TIMEZONE` (по умолчанию
-Томск, UTC+7).
+## Commands
 
-## Запуск 24/7 на Linux (systemd)
+| Command | Description |
+|---|---|
+| `/start` | Register or show the current schedule |
+| `/register` | Change faculty and group |
+| `/today` | Schedule for today |
+| `/tomorrow` | Schedule for tomorrow |
+| `/week` | Schedule for the current week |
+| `/time 21:30` | Set the daily delivery time |
+| `/faculty fit` | Change faculty |
+| `/group 025` | Change group |
+| `/settings` | Show current settings |
+| `/cancel` | Cancel registration |
+| `/stop` | Unsubscribe |
 
-Бот должен работать постоянно, иначе рассылка не придёт. В проекте есть
-скрипт, который сам создаёт службу systemd, включает автозапуск и запускает
-бота:
+## Deployment
 
-```bash
-chmod +x install_service.sh
-./install_service.sh
-```
+On a Linux host with systemd, `./install_service.sh` installs and starts
+`tusur-bot.service` with automatic restart and boot autostart.
 
-Скрипт:
-
-- проверяет, что рядом есть `bot.py` и `.env`, а также установлены зависимости;
-- выбирает Python из `.venv`, если окружение создано, иначе `python3`;
-- создаёт `/etc/systemd/system/tusur-bot.service` и запускает службу от
-  текущего пользователя (при запуске через `sudo` — от владельца проекта);
-- перезапускает бота при падении.
-
-Полезные команды:
-
-```bash
-sudo systemctl status tusur-bot
-sudo journalctl -u tusur-bot -f
-sudo systemctl restart tusur-bot
-./install_service.sh --uninstall
-```
-
-Скрипт рассчитан на Linux с systemd. На macOS/Windows просто запускай
-`python bot.py` (или используй `screen`/`tmux`). На хостингах без systemd
-подойдут PythonAnywhere, Railway, Render и т.п.
-
-## Структура проекта
-
-```
-bot.py          — запуск бота, команды, планировщик рассылки
-timetable.py    — загрузка iCal, разбор занятий, форматирование сообщений
-storage.py      — JSON-хранилище подписчиков
-config.py       — чтение настроек из .env
-setup.py        — мастер первичной настройки токена
-preview.py      — предпросмотр сообщений в терминале (без Telegram)
-install_service.sh — установка systemd-службы на Linux
-tests/          — unit-тесты парсера и форматирования
-```
-
-## Тесты
+## Tests
 
 ```bash
-python -m unittest discover -s tests -v
+.venv/bin/python -m unittest discover -s tests
 ```
 
-## Частые проблемы
-
-- **`Не задан BOT_TOKEN`** — создай `.env` рядом с `bot.py` и вставь токен.
-- **`401 Unauthorized` / `BOT_TOKEN ... не похож на настоящий`** — в `.env`
-  осталась заглушка или токен скопирован не полностью. Запусти `python setup.py`
-  или замени строку `BOT_TOKEN=...` на токен от @BotFather (без кавычек).
-- **`Не удалось получить расписание`** — проверь интернет и адрес группы:
-  открой `https://timetable.tusur.ru/faculties/fit/groups/025.ics` в браузере.
-- **Расписание не пришло** — бот должен быть запущен; проверь время в
-  `/settings` и часовой пояс. Если бот лежал, после запуска он отправит
-  пропущенное расписание.
-- **Несколько человек** — просто дайте каждому нажать `/start`: у каждого
-  будут свои факультет, группа и время.
-
-Токен и `subscribers.json` не коммить в git — они уже в `.gitignore`.
+The parser, message formatting, storage, and validation logic are covered by unit tests.
