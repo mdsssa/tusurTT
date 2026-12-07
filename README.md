@@ -10,6 +10,7 @@ instead of scraping HTML.
 - Inline-button menu for schedules, profile, registration, and friends
 - Friends list with their own faculty/group schedules
 - Daily schedule delivery at a configured time (default `20:00`, `Asia/Tomsk`)
+- Unsubscribe from delivery without losing the profile or friends
 - On-demand schedule for today, tomorrow, and the current week
 - Per-chat faculty, group, and delivery time
 - Multi-user support with a JSON subscriber file
@@ -69,7 +70,7 @@ Settings are read from `.env`:
 | `/time 21:30` | Set the daily delivery time |
 | `/profile` | Show profile and delivery settings |
 | `/cancel` | Cancel registration |
-| `/stop` | Unsubscribe |
+| `/stop` | Disable daily delivery (profile is kept) |
 
 ## Deployment
 

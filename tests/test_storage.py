@@ -52,6 +52,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(prefs["send_time"], "20:00")
         self.assertIsNone(prefs["last_sent"])
         self.assertEqual(prefs["friends"], [])
+        self.assertTrue(prefs["subscribed"])
         self.assertTrue(self.path.exists())
 
         reloaded = SubscriberStore(self.path, default_group="025", default_time="20:00")
@@ -88,6 +89,16 @@ class StoreTests(unittest.TestCase):
         reloaded = SubscriberStore(self.path, default_group="025", default_time="20:00")
         self.assertEqual(reloaded.get(1)["friends"], [friend])
 
+    def test_subscription_toggle_keeps_profile(self) -> None:
+        self.store.ensure(1)
+        self.store.update(1, subscribed=False)
+        prefs = self.store.get(1)
+        self.assertFalse(prefs["subscribed"])
+        self.assertEqual(prefs["group"], "025")
+
+        reloaded = SubscriberStore(self.path, default_group="025", default_time="20:00")
+        self.assertFalse(reloaded.get(1)["subscribed"])
+
     def test_old_records_get_default_faculty(self) -> None:
         self.path.write_text(
             json.dumps({"chats": {"7": {"group": "8-1", "send_time": "19:00"}}}),
@@ -102,6 +113,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(store.get(7)["faculty"], "fit")
         self.assertEqual(store.get(7)["group"], "8-1")
         self.assertEqual(store.get(7)["friends"], [])
+        self.assertTrue(store.get(7)["subscribed"])
 
     def test_corrupt_file_does_not_crash(self) -> None:
         self.path.write_text("not json", encoding="utf-8")

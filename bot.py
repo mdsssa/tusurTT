@@ -195,12 +195,16 @@ def main() -> None:
     def menu_button_keyboard() -> InlineKeyboardMarkup:
         return make_keyboard([[("Открыть меню", "menu:main")]])
 
-    def profile_keyboard() -> InlineKeyboardMarkup:
+    def profile_keyboard(prefs: dict) -> InlineKeyboardMarkup:
+        if prefs.get("subscribed", True):
+            subscription_row = [("Отписаться от рассылки", "profile:unsubscribe")]
+        else:
+            subscription_row = [("Подписаться на рассылку", "profile:subscribe")]
         return make_keyboard(
             [
                 [("Изменить время", "profile:time")],
+                subscription_row,
                 [("Перерегистрация", "reg:start")],
-                [("Отписаться", "profile:stop")],
                 [("В главное меню", "menu:main")],
             ]
         )
@@ -309,7 +313,8 @@ def main() -> None:
             f"Факультет: {html.escape(faculty_name(code))} ({html.escape(code)})\n"
             f"Группа: {html.escape(group_of(prefs))}\n"
             f"Рассылка: {html.escape(str(prefs.get('send_time', config.DEFAULT_SEND_TIME)))}, "
-            f"{html.escape(config.TIMEZONE)}\n\n"
+            f"{html.escape(config.TIMEZONE)}"
+            f"{'' if prefs.get('subscribed', True) else ' (выключена)'}\n\n"
             "Выбери раздел:"
         )
 
@@ -320,6 +325,7 @@ def main() -> None:
             f"Факультет: {html.escape(faculty_name(code))} ({html.escape(code)})\n"
             f"Группа: {html.escape(group_of(prefs))}\n"
             f"Время рассылки: {html.escape(str(prefs.get('send_time', config.DEFAULT_SEND_TIME)))}\n"
+            f"Ежедневная рассылка: {'включена' if prefs.get('subscribed', True) else 'выключена'}\n"
             f"Часовой пояс: {html.escape(config.TIMEZONE)}\n\n"
             "Чтобы сменить факультет и группу, пройди перерегистрацию."
         )
@@ -363,7 +369,7 @@ def main() -> None:
             view_registration(chat_id, call)
             return
         text = profile_text(prefs)
-        keyboard = profile_keyboard()
+        keyboard = profile_keyboard(prefs)
         if call is not None:
             render(call, text, keyboard)
         else:
@@ -878,15 +884,14 @@ def main() -> None:
     def cmd_stop(message: telebot.types.Message) -> None:
         chat_id = message.chat.id
         clear_pending(chat_id)
-        removed = store.remove(chat_id)
-        if removed:
-            text = "Готово, рассылка отключена."
-        else:
-            text = "Ты и так не подписан."
+        if store.get(chat_id) is None:
+            bot.send_message(chat_id, "Ты и так не подписан.")
+            return
+        store.update(chat_id, subscribed=False)
         bot.send_message(
             chat_id,
-            text,
-            reply_markup=make_keyboard([[("Зарегистрироваться", "reg:start")]]),
+            "Рассылка отключена. Профиль и доступ к расписанию сохранены.",
+            reply_markup=main_keyboard(),
         )
 
     @bot.message_handler(func=lambda message: True, content_types=["text"])
@@ -1031,15 +1036,21 @@ def main() -> None:
                 clear_pending(chat_id)
                 view_profile(chat_id, call)
 
-            elif data in ("profile:stop", "settings:stop"):
+            elif data in ("profile:unsubscribe", "profile:stop", "settings:stop"):
                 clear_pending(chat_id)
-                removed = store.remove(chat_id)
-                text = "Рассылка отключена." if removed else "Ты и так не подписан."
-                render(
-                    call,
-                    text,
-                    make_keyboard([[("Зарегистрироваться", "reg:start")]]),
-                )
+                if store.get(chat_id) is None:
+                    view_registration(chat_id, call)
+                else:
+                    store.update(chat_id, subscribed=False)
+                    view_profile(chat_id, call)
+
+            elif data == "profile:subscribe":
+                clear_pending(chat_id)
+                if store.get(chat_id) is None:
+                    view_registration(chat_id, call)
+                else:
+                    store.update(chat_id, subscribed=True)
+                    view_profile(chat_id, call)
 
             elif data == "reg:start":
                 view_registration(chat_id, call)
@@ -1193,6 +1204,8 @@ def main() -> None:
             now = datetime.now(tz)
             minutes_now = now.hour * 60 + now.minute
             for chat_id, prefs in store.all():
+                if not prefs.get("subscribed", True):
+                    continue
                 send_time = config.normalize_time(
                     str(prefs.get("send_time") or config.DEFAULT_SEND_TIME)
                 )

@@ -64,6 +64,7 @@ class SubscriberStore:
                     prefs.setdefault("faculty", self.default_faculty)
                     if not isinstance(prefs.get("friends"), list):
                         prefs["friends"] = []
+                    prefs.setdefault("subscribed", True)
             else:
                 LOG.warning("В %s нет секции 'chats', начинаю с пустого списка", self.path)
         except (OSError, json.JSONDecodeError) as exc:
@@ -110,6 +111,7 @@ class SubscriberStore:
                     "send_time": self.default_time,
                     "last_sent": None,
                     "friends": [],
+                    "subscribed": True,
                 }
                 self._data["chats"][key] = prefs
                 self._save()
@@ -126,6 +128,7 @@ class SubscriberStore:
                     "send_time": self.default_time,
                     "last_sent": None,
                     "friends": [],
+                    "subscribed": True,
                 },
             )
             prefs.update(values)
