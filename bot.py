@@ -40,6 +40,7 @@ COMMANDS = [
     ("today", "расписание на сегодня"),
     ("tomorrow", "расписание на завтра"),
     ("week", "расписание на неделю"),
+    ("friends", "расписание друзей"),
     ("time", "время рассылки, например /time 21:30"),
     ("faculty", "сменить факультет"),
     ("group", "сменить группу"),
@@ -130,6 +131,28 @@ def main() -> None:
     def group_of(prefs: dict) -> str:
         return str(prefs.get("group") or config.DEFAULT_GROUP)
 
+    def friends_of(prefs: dict) -> list[dict]:
+        raw = prefs.get("friends")
+        if not isinstance(raw, list):
+            return []
+        return [
+            friend
+            for friend in raw
+            if isinstance(friend, dict) and friend.get("group") and friend.get("faculty")
+        ]
+
+    def save_friends(chat_id: int | str, friends: list[dict]) -> None:
+        store.update(chat_id, friends=friends)
+
+    def get_friend(chat_id: int | str, index: int) -> dict | None:
+        prefs = store.get(chat_id)
+        if prefs is None:
+            return None
+        friends = friends_of(prefs)
+        if 0 <= index < len(friends):
+            return friends[index]
+        return None
+
     def make_keyboard(rows: list[list[tuple[str, str]]]) -> InlineKeyboardMarkup:
         markup = InlineKeyboardMarkup()
         for row in rows:
@@ -142,7 +165,7 @@ def main() -> None:
         return make_keyboard(
             [
                 [("Сегодня", "menu:today"), ("Завтра", "menu:tomorrow")],
-                [("Неделя", "menu:week")],
+                [("Неделя", "menu:week"), ("Друзья", "menu:friends")],
                 [("Настройки", "menu:settings")],
             ]
         )
@@ -184,18 +207,59 @@ def main() -> None:
             ]
         )
 
-    def registration_keyboard() -> InlineKeyboardMarkup:
+    def faculty_keyboard(prefix: str, manual: str, cancel: str) -> InlineKeyboardMarkup:
         rows: list[list[tuple[str, str]]] = []
         row: list[tuple[str, str]] = []
         for code in FACULTIES_ORDER:
-            row.append((faculty_short(code), f"reg:fac:{code}"))
+            row.append((faculty_short(code), f"{prefix}:fac:{code}"))
             if len(row) == 2:
                 rows.append(row)
                 row = []
         if row:
             rows.append(row)
-        rows.append([("Ввести код вручную", "reg:manual")])
-        rows.append([("Отмена", "reg:cancel")])
+        rows.append([("Ввести код вручную", manual)])
+        rows.append([("Отмена", cancel)])
+        return make_keyboard(rows)
+
+    def registration_keyboard() -> InlineKeyboardMarkup:
+        return faculty_keyboard("reg", "reg:manual", "reg:cancel")
+
+    def friend_faculty_keyboard() -> InlineKeyboardMarkup:
+        return faculty_keyboard("freg", "friend:manual", "friend:cancel")
+
+    def friends_keyboard(prefs: dict) -> InlineKeyboardMarkup:
+        friends = friends_of(prefs)
+        rows: list[list[tuple[str, str]]] = []
+        for index, friend in enumerate(friends):
+            name = str(friend.get("name") or "Друг")
+            label = f"{name} ({friend.get('group')})"
+            if len(label) > 60:
+                label = label[:57] + "..."
+            rows.append([(label, f"friend:view:{index}")])
+        if len(friends) < config.MAX_FRIENDS:
+            rows.append([("Добавить друга", "friend:add")])
+        if friends:
+            rows.append([("Удалить друга", "friend:delete")])
+        rows.append([("В главное меню", "menu:main")])
+        return make_keyboard(rows)
+
+    def friend_week_keyboard(index: int, start: date) -> InlineKeyboardMarkup:
+        rows: list[list[tuple[str, str]]] = []
+        row: list[tuple[str, str]] = []
+        for offset in range(7):
+            day = start + timedelta(days=offset)
+            row.append(
+                (
+                    f"{WEEKDAYS_SHORT[offset]} {day.day:02d}.{day.month:02d}",
+                    f"friend:weekday:{index}:{day.isoformat()}",
+                )
+            )
+            if len(row) == 3:
+                rows.append(row)
+                row = []
+        if row:
+            rows.append(row)
+        rows.append([("К друзьям", "friend:back"), ("В главное меню", "menu:main")])
         return make_keyboard(rows)
 
     def cancel_keyboard(callback: str = "menu:main") -> InlineKeyboardMarkup:
@@ -328,6 +392,279 @@ def main() -> None:
             bot.send_message(
                 chat_id, text, reply_markup=keyboard, disable_web_page_preview=True
             )
+
+    def view_friends(
+        chat_id: int | str, call: telebot.types.CallbackQuery | None = None
+    ) -> None:
+        prefs = store.get(chat_id)
+        if prefs is None:
+            view_registration(chat_id, call)
+            return
+        friends = friends_of(prefs)
+        if friends:
+            text = (
+                "<b>Друзья</b>\n\n"
+                "Выбери друга, чтобы посмотреть его расписание:"
+            )
+        else:
+            text = (
+                "<b>Друзья</b>\n\n"
+                "Список пуст. Добавь друга по факультету и группе."
+            )
+        keyboard = friends_keyboard(prefs)
+        if call is not None:
+            render(call, text, keyboard)
+        else:
+            bot.send_message(
+                chat_id, text, reply_markup=keyboard, disable_web_page_preview=True
+            )
+
+    def view_friend(
+        chat_id: int | str,
+        index: int,
+        call: telebot.types.CallbackQuery | None = None,
+    ) -> None:
+        friend = get_friend(chat_id, index)
+        if friend is None:
+            view_friends(chat_id, call)
+            return
+        name = html.escape(str(friend.get("name") or "Друг"))
+        faculty = str(friend["faculty"])
+        group = html.escape(str(friend["group"]))
+        text = (
+            f"<b>{name}</b>\n"
+            f"{html.escape(faculty_name(faculty))} ({html.escape(faculty)}), "
+            f"группа {group}\n\n"
+            "Выбери день:"
+        )
+        keyboard = make_keyboard(
+            [
+                [("Сегодня", f"friend:today:{index}"), ("Завтра", f"friend:tomorrow:{index}")],
+                [("Неделя", f"friend:week:{index}")],
+                [("К друзьям", "friend:back"), ("В главное меню", "menu:main")],
+            ]
+        )
+        if call is not None:
+            render(call, text, keyboard)
+        else:
+            bot.send_message(
+                chat_id, text, reply_markup=keyboard, disable_web_page_preview=True
+            )
+
+    def view_friend_day(
+        chat_id: int | str,
+        index: int,
+        target: date,
+        heading: str,
+        call: telebot.types.CallbackQuery | None = None,
+    ) -> None:
+        friend = get_friend(chat_id, index)
+        if friend is None:
+            view_friends(chat_id, call)
+            return
+        name = str(friend.get("name") or "Друг")
+        faculty = str(friend["faculty"])
+        group = str(friend["group"])
+        try:
+            lessons = client.get_lessons(group=group, faculty=faculty)
+        except TimetableError as exc:
+            LOG.warning(
+                "Не удалось получить расписание друга %s/%s: %s", faculty, group, exc
+            )
+            text = "Не удалось получить расписание с сайта ТУСУР. Попробуй позже."
+        else:
+            text = format_day_message(
+                lessons, target, tz, f"Расписание: {name}"
+            )
+        keyboard = make_keyboard(
+            [
+                [("Сегодня", f"friend:today:{index}"), ("Завтра", f"friend:tomorrow:{index}")],
+                [("Неделя", f"friend:week:{index}")],
+                [("К друзьям", "friend:back"), ("В главное меню", "menu:main")],
+            ]
+        )
+        if call is not None:
+            render(call, text, keyboard)
+        else:
+            bot.send_message(
+                chat_id, text, reply_markup=keyboard, disable_web_page_preview=True
+            )
+
+    def view_friend_week(
+        chat_id: int | str,
+        index: int,
+        call: telebot.types.CallbackQuery | None = None,
+    ) -> None:
+        friend = get_friend(chat_id, index)
+        if friend is None:
+            view_friends(chat_id, call)
+            return
+        name = html.escape(str(friend.get("name") or "Друг"))
+        monday = today() - timedelta(days=today().weekday())
+        text = (
+            f"<b>Расписание: {name}</b>\n"
+            f"<i>{format_date_range(monday, monday + timedelta(days=6))}</i>\n\n"
+            "Выбери день:"
+        )
+        keyboard = friend_week_keyboard(index, monday)
+        if call is not None:
+            render(call, text, keyboard)
+        else:
+            bot.send_message(
+                chat_id, text, reply_markup=keyboard, disable_web_page_preview=True
+            )
+
+    def view_friend_delete(
+        chat_id: int | str, call: telebot.types.CallbackQuery | None = None
+    ) -> None:
+        prefs = store.get(chat_id)
+        if prefs is None:
+            view_registration(chat_id, call)
+            return
+        friends = friends_of(prefs)
+        if not friends:
+            view_friends(chat_id, call)
+            return
+        rows: list[list[tuple[str, str]]] = []
+        for index, friend in enumerate(friends):
+            name = str(friend.get("name") or "Друг")
+            label = f"Удалить: {name} ({friend.get('group')})"
+            if len(label) > 60:
+                label = label[:57] + "..."
+            rows.append([(label, f"friend:del:{index}")])
+        rows.append([("Назад", "friend:back")])
+        text = "<b>Удаление друга</b>\n\nВыбери друга:"
+        keyboard = make_keyboard(rows)
+        if call is not None:
+            render(call, text, keyboard)
+        else:
+            bot.send_message(
+                chat_id, text, reply_markup=keyboard, disable_web_page_preview=True
+            )
+
+    def view_friend_delete_confirm(
+        chat_id: int | str,
+        index: int,
+        call: telebot.types.CallbackQuery | None = None,
+    ) -> None:
+        friend = get_friend(chat_id, index)
+        if friend is None:
+            view_friends(chat_id, call)
+            return
+        name = html.escape(str(friend.get("name") or "Друг"))
+        group = html.escape(str(friend["group"]))
+        text = f"Удалить <b>{name}</b> ({group}) из списка друзей?"
+        keyboard = make_keyboard(
+            [
+                [("Удалить", f"friend:delok:{index}")],
+                [("Отмена", "friend:back")],
+            ]
+        )
+        if call is not None:
+            render(call, text, keyboard)
+        else:
+            bot.send_message(
+                chat_id, text, reply_markup=keyboard, disable_web_page_preview=True
+            )
+
+    def view_friend_faculty(
+        chat_id: int | str, call: telebot.types.CallbackQuery | None = None
+    ) -> None:
+        prefs = store.get(chat_id)
+        if prefs is None:
+            view_registration(chat_id, call)
+            return
+        if len(friends_of(prefs)) >= config.MAX_FRIENDS:
+            text = f"Достигнут лимит друзей ({config.MAX_FRIENDS})."
+            keyboard = friends_keyboard(prefs)
+        else:
+            with pending_lock:
+                pending[chat_id] = {"step": "friend_faculty"}
+            text = "<b>Добавление друга</b>\n\nВыбери факультет:"
+            keyboard = friend_faculty_keyboard()
+        if call is not None:
+            render(call, text, keyboard)
+        else:
+            bot.send_message(
+                chat_id, text, reply_markup=keyboard, disable_web_page_preview=True
+            )
+
+    def ask_friend_group(
+        chat_id: int | str,
+        faculty: str,
+        call: telebot.types.CallbackQuery | None = None,
+    ) -> None:
+        with pending_lock:
+            pending[chat_id] = {"step": "friend_group", "faculty": faculty}
+        text = (
+            f"Факультет: <b>{html.escape(faculty_name(faculty))}</b> "
+            f"({html.escape(faculty)}).\n\n"
+            "Введи номер группы друга, например <b>025</b>."
+        )
+        keyboard = cancel_keyboard("friend:cancel")
+        if call is not None:
+            render(call, text, keyboard)
+        else:
+            bot.send_message(
+                chat_id, text, reply_markup=keyboard, disable_web_page_preview=True
+            )
+
+    def ask_friend_name(
+        chat_id: int | str,
+        faculty: str,
+        group: str,
+        call: telebot.types.CallbackQuery | None = None,
+    ) -> None:
+        with pending_lock:
+            pending[chat_id] = {
+                "step": "friend_name",
+                "faculty": faculty,
+                "group": group,
+            }
+        text = (
+            f"Факультет: <b>{html.escape(faculty_name(faculty))}</b> "
+            f"({html.escape(faculty)}), группа <b>{html.escape(group)}</b>.\n\n"
+            "Введи имя друга."
+        )
+        keyboard = cancel_keyboard("friend:cancel")
+        if call is not None:
+            render(call, text, keyboard)
+        else:
+            bot.send_message(
+                chat_id, text, reply_markup=keyboard, disable_web_page_preview=True
+            )
+
+    def save_friend(chat_id: int | str, name: str, state: dict[str, str]) -> None:
+        prefs = store.get(chat_id)
+        if prefs is None:
+            view_registration(chat_id)
+            return
+        friends = friends_of(prefs)
+        if len(friends) >= config.MAX_FRIENDS:
+            clear_pending(chat_id)
+            bot.send_message(
+                chat_id,
+                f"Достигнут лимит друзей ({config.MAX_FRIENDS}).",
+            )
+            view_friends(chat_id)
+            return
+        faculty = state.get("faculty") or config.FACULTY
+        group = state.get("group") or config.DEFAULT_GROUP
+        friends.append(
+            {
+                "name": name[:50],
+                "faculty": faculty,
+                "group": group,
+            }
+        )
+        save_friends(chat_id, friends)
+        clear_pending(chat_id)
+        bot.send_message(
+            chat_id,
+            f"Друг добавлен: <b>{html.escape(name[:50])}</b> "
+            f"({html.escape(group)}).",
+        )
+        view_friends(chat_id)
 
     def view_day(
         chat_id: int | str,
@@ -548,6 +885,12 @@ def main() -> None:
             return
         view_week(message.chat.id)
 
+    @bot.message_handler(commands=["friends"])
+    def cmd_friends(message: telebot.types.Message) -> None:
+        if not require_registration(message):
+            return
+        view_friends(message.chat.id)
+
     @bot.message_handler(commands=["time"])
     def cmd_time(message: telebot.types.Message) -> None:
         if not require_registration(message):
@@ -665,6 +1008,44 @@ def main() -> None:
             ask_group(chat_id, faculty)
             return
 
+        if step == "friend_faculty":
+            faculty = text.lower()
+            if not config.is_valid_faculty(faculty):
+                bot.reply_to(
+                    message,
+                    "Код факультета может содержать латинские буквы, цифры, "
+                    "дефис и подчёркивание. Пример: <b>fit</b>\nДля отмены: /cancel",
+                )
+                return
+            ask_friend_group(chat_id, faculty)
+            return
+
+        if step == "friend_group":
+            group = text
+            if not config.is_valid_group(group):
+                bot.reply_to(
+                    message,
+                    "Некорректная группа. Пример: <b>025</b>\nДля отмены: /cancel",
+                )
+                return
+            faculty = state.get("faculty") or config.FACULTY
+            try:
+                client.get_lessons(group=group, faculty=faculty, force=True)
+            except TimetableError as exc:
+                LOG.warning("Не удалось проверить %s/%s: %s", faculty, group, exc)
+                bot.reply_to(
+                    message,
+                    "Не нашёл такую группу на этом факультете. "
+                    "Проверь номер и введи ещё раз, либо /cancel.",
+                )
+                return
+            ask_friend_name(chat_id, faculty, group)
+            return
+
+        if step == "friend_name":
+            save_friend(chat_id, text, state)
+            return
+
         if step == "group":
             group = text
             if not config.is_valid_group(group):
@@ -709,6 +1090,8 @@ def main() -> None:
                     view_week(chat_id, call)
                 elif data == "menu:settings":
                     view_settings(chat_id, call)
+                elif data == "menu:friends":
+                    view_friends(chat_id, call)
                 else:
                     view_main(chat_id, call)
 
@@ -771,6 +1154,100 @@ def main() -> None:
                     )
                 else:
                     view_main(chat_id, call)
+
+            elif data == "friend:back":
+                clear_pending(chat_id)
+                view_friends(chat_id, call)
+
+            elif data == "friend:add":
+                view_friend_faculty(chat_id, call)
+
+            elif data == "friend:manual":
+                with pending_lock:
+                    pending[chat_id] = {"step": "friend_faculty"}
+                render(
+                    call,
+                    "<b>Добавление друга</b>\n\n"
+                    "Введи код факультета, например <b>fit</b>.",
+                    cancel_keyboard("friend:cancel"),
+                )
+
+            elif data.startswith("freg:fac:"):
+                code = data.split(":", 2)[2]
+                if code not in FACULTIES:
+                    render(call, "Неизвестный факультет. Выбери из списка.", friend_faculty_keyboard())
+                else:
+                    ask_friend_group(chat_id, code, call)
+
+            elif data == "friend:cancel":
+                clear_pending(chat_id)
+                view_friends(chat_id, call)
+
+            elif data.startswith("friend:view:"):
+                try:
+                    index = int(data.rsplit(":", 1)[1])
+                except ValueError:
+                    index = 0
+                view_friend(chat_id, index, call)
+
+            elif data.startswith("friend:today:"):
+                try:
+                    index = int(data.rsplit(":", 1)[1])
+                except ValueError:
+                    index = 0
+                view_friend_day(chat_id, index, today(), "Расписание на сегодня", call)
+
+            elif data.startswith("friend:tomorrow:"):
+                try:
+                    index = int(data.rsplit(":", 1)[1])
+                except ValueError:
+                    index = 0
+                view_friend_day(
+                    chat_id, index, today() + timedelta(days=1), "Расписание на завтра", call
+                )
+
+            elif data.startswith("friend:week:"):
+                try:
+                    index = int(data.rsplit(":", 1)[1])
+                except ValueError:
+                    index = 0
+                view_friend_week(chat_id, index, call)
+
+            elif data.startswith("friend:weekday:"):
+                parts = data.split(":")
+                if len(parts) == 4:
+                    try:
+                        index = int(parts[2])
+                        target = date.fromisoformat(parts[3])
+                    except ValueError:
+                        index, target = 0, today()
+                else:
+                    index, target = 0, today()
+                view_friend_day(chat_id, index, target, "Расписание", call)
+
+            elif data == "friend:delete":
+                view_friend_delete(chat_id, call)
+
+            elif data.startswith("friend:del:"):
+                try:
+                    index = int(data.rsplit(":", 1)[1])
+                except ValueError:
+                    index = 0
+                view_friend_delete_confirm(chat_id, index, call)
+
+            elif data.startswith("friend:delok:"):
+                try:
+                    index = int(data.rsplit(":", 1)[1])
+                except ValueError:
+                    index = -1
+                prefs = store.get(chat_id)
+                friends = friends_of(prefs) if prefs else []
+                if 0 <= index < len(friends):
+                    removed = friends.pop(index)
+                    save_friends(chat_id, friends)
+                    LOG.info("Чат %s удалил друга %s", chat_id, removed.get("name"))
+                clear_pending(chat_id)
+                view_friends(chat_id, call)
 
             else:
                 view_main(chat_id, call)

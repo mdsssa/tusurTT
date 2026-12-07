@@ -62,6 +62,8 @@ class SubscriberStore:
                 # Записи, созданные старой версией, не содержат факультет.
                 for prefs in self._data["chats"].values():
                     prefs.setdefault("faculty", self.default_faculty)
+                    if not isinstance(prefs.get("friends"), list):
+                        prefs["friends"] = []
             else:
                 LOG.warning("В %s нет секции 'chats', начинаю с пустого списка", self.path)
         except (OSError, json.JSONDecodeError) as exc:
@@ -107,6 +109,7 @@ class SubscriberStore:
                     "group": self.default_group,
                     "send_time": self.default_time,
                     "last_sent": None,
+                    "friends": [],
                 }
                 self._data["chats"][key] = prefs
                 self._save()
@@ -122,6 +125,7 @@ class SubscriberStore:
                     "group": self.default_group,
                     "send_time": self.default_time,
                     "last_sent": None,
+                    "friends": [],
                 },
             )
             prefs.update(values)

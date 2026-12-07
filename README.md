@@ -7,7 +7,8 @@ instead of scraping HTML.
 ## Features
 
 - Faculty and group registration with validation against the timetable site
-- Inline-button menu for schedules, settings, and registration
+- Inline-button menu for schedules, settings, registration, and friends
+- Friends list with their own faculty/group schedules
 - Daily schedule delivery at a configured time (default `20:00`, `Asia/Tomsk`)
 - On-demand schedule for today, tomorrow, and the current week
 - Per-chat faculty, group, and delivery time
@@ -51,6 +52,7 @@ Settings are read from `.env`:
 | `DATA_FILE` | `subscribers.json` | Subscriber storage |
 | `CACHE_TTL` | `1800` | iCal cache lifetime, seconds |
 | `SCHEDULER_TICK` | `30` | Delivery check interval, seconds |
+| `MAX_FRIENDS` | `10` | Maximum friends per chat |
 | `HTTP_TIMEOUT` | `20` | Timetable request timeout, seconds |
 
 ## Commands
@@ -63,6 +65,7 @@ Settings are read from `.env`:
 | `/today` | Schedule for today |
 | `/tomorrow` | Schedule for tomorrow |
 | `/week` | Schedule for the current week |
+| `/friends` | Friends list and their schedules |
 | `/time 21:30` | Set the daily delivery time |
 | `/faculty fit` | Change faculty |
 | `/group 025` | Change group |

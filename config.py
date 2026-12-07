@@ -30,6 +30,7 @@ DATA_FILE = Path(_env("DATA_FILE", str(BASE_DIR / "subscribers.json")))
 CACHE_TTL = int(_env("CACHE_TTL", "1800"))
 SCHEDULER_TICK = max(5, int(_env("SCHEDULER_TICK", "30")))
 HTTP_TIMEOUT = int(_env("HTTP_TIMEOUT", "20"))
+MAX_FRIENDS = max(1, int(_env("MAX_FRIENDS", "10")))
 
 GROUP_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 FACULTY_RE = GROUP_RE
