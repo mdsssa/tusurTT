@@ -74,10 +74,14 @@ def main() -> None:
         sys.exit(1)
 
     try:
-        tz = ZoneInfo(config.TIMEZONE)
-    except (ZoneInfoNotFoundError, ValueError):
-        LOG.error("Неизвестный часовой пояс %r, использую %s", config.TIMEZONE, DEFAULT_TZ)
         tz = ZoneInfo(DEFAULT_TZ)
+    except ZoneInfoNotFoundError:
+        LOG.error(
+            "Не найдена часовая зона %s. Установи пакет tzdata "
+            "(pip install tzdata).",
+            DEFAULT_TZ,
+        )
+        sys.exit(1)
 
     store = SubscriberStore(
         config.DATA_FILE,
@@ -312,9 +316,7 @@ def main() -> None:
             "<b>Главное меню</b>\n\n"
             f"Факультет: {html.escape(faculty_name(code))}\n"
             f"Группа: {html.escape(group_of(prefs))}\n"
-            f"Рассылка: {html.escape(str(prefs.get('send_time', config.DEFAULT_SEND_TIME)))}, "
-            f"{html.escape(config.TIMEZONE)}"
-            f"{'' if prefs.get('subscribed', True) else ' (выключена)'}\n\n"
+            f"Рассылка: {html.escape(str(prefs.get('send_time', config.DEFAULT_SEND_TIME))) if prefs.get('subscribed', True) else 'выключена'}\n\n"
             "Выбери раздел:"
         )
 
@@ -325,8 +327,7 @@ def main() -> None:
             f"Факультет: {html.escape(faculty_name(code))}\n"
             f"Группа: {html.escape(group_of(prefs))}\n"
             f"Время рассылки: {html.escape(str(prefs.get('send_time', config.DEFAULT_SEND_TIME)))}\n"
-            f"Ежедневная рассылка: {'включена' if prefs.get('subscribed', True) else 'выключена'}\n"
-            f"Часовой пояс: {html.escape(config.TIMEZONE)}\n\n"
+            f"Ежедневная рассылка: {'включена' if prefs.get('subscribed', True) else 'выключена'}\n\n"
             "Чтобы сменить факультет и группу, пройди перерегистрацию."
         )
 
@@ -763,7 +764,7 @@ def main() -> None:
         clear_pending(chat_id)
         bot.send_message(
             chat_id,
-            f"Время рассылки изменено на <b>{normalized}</b> ({html.escape(config.TIMEZONE)}).",
+            f"Время рассылки изменено на <b>{normalized}</b>.",
         )
         view_profile(chat_id)
 
@@ -1261,11 +1262,10 @@ def main() -> None:
     thread.start()
 
     LOG.info(
-        "Бот запущен. Факультет по умолчанию: %s, группа: %s, рассылка в %s (%s)",
+        "Бот запущен. Факультет по умолчанию: %s, группа: %s, рассылка в %s",
         config.FACULTY,
         config.DEFAULT_GROUP,
         config.DEFAULT_SEND_TIME,
-        config.TIMEZONE,
     )
     try:
         bot.infinity_polling(timeout=30, long_polling_timeout=25, skip_pending=True)

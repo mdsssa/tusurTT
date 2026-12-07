@@ -20,6 +20,7 @@ from zoneinfo import ZoneInfo
 
 import config
 from timetable import (
+    DEFAULT_TZ,
     TimetableClient,
     TimetableError,
     format_day_message,
@@ -53,10 +54,9 @@ def main() -> None:
     parser.add_argument("--group", default=config.DEFAULT_GROUP, help="номер группы, например 025")
     parser.add_argument("--faculty", default=config.FACULTY, help="факультет в URL, например fit")
     parser.add_argument("--ics", type=Path, help="разобрать локальный .ics вместо загрузки с сайта")
-    parser.add_argument("--timezone", default=config.TIMEZONE)
     args = parser.parse_args()
 
-    tz = ZoneInfo(args.timezone)
+    tz = ZoneInfo(DEFAULT_TZ)
     target = parse_target(args.target, tz)
 
     if args.ics:

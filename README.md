@@ -9,7 +9,7 @@ instead of scraping HTML.
 - Faculty and group registration with validation against the timetable site
 - Inline-button menu for schedules, profile, registration, and friends
 - Friends list with their own faculty/group schedules
-- Daily schedule delivery at a configured time (default `20:00`, `Asia/Tomsk`)
+- Daily schedule delivery at a configured time (default `20:00`)
 - Unsubscribe from delivery without losing the profile or friends
 - On-demand schedule for today, tomorrow, and the current week
 - Per-chat faculty, group, and delivery time
@@ -49,7 +49,6 @@ Settings are read from `.env`:
 | `FACULTY` | `fit` | Default faculty code |
 | `GROUP` | `025` | Default group number |
 | `SEND_TIME` | `20:00` | Daily delivery time |
-| `TIMEZONE` | `Asia/Tomsk` | Timezone for schedules and delivery |
 | `DATA_FILE` | `subscribers.json` | Subscriber storage |
 | `CACHE_TTL` | `1800` | iCal cache lifetime, seconds |
 | `SCHEDULER_TICK` | `30` | Delivery check interval, seconds |
