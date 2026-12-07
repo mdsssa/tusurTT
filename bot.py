@@ -267,6 +267,8 @@ def main() -> None:
         if store.get(chat_id) is None:
             begin_registration(chat_id)
             return
+        with registration_lock:
+            registration.pop(chat_id, None)
         bot.send_message(chat_id, welcome_text(chat_id), disable_web_page_preview=True)
         send_day(chat_id, today() + timedelta(days=1), "Расписание на завтра")
 
