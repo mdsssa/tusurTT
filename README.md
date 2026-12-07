@@ -7,6 +7,7 @@ instead of scraping HTML.
 ## Features
 
 - Faculty and group registration with validation against the timetable site
+- Inline-button menu for schedules, settings, and registration
 - Daily schedule delivery at a configured time (default `20:00`, `Asia/Tomsk`)
 - On-demand schedule for today, tomorrow, and the current week
 - Per-chat faculty, group, and delivery time
@@ -56,7 +57,8 @@ Settings are read from `.env`:
 
 | Command | Description |
 |---|---|
-| `/start` | Register or show the current schedule |
+| `/start` | Open the main menu (register on first launch) |
+| `/menu` | Open the main menu |
 | `/register` | Change faculty and group |
 | `/today` | Schedule for today |
 | `/tomorrow` | Schedule for tomorrow |

@@ -11,8 +11,12 @@ from zoneinfo import ZoneInfo
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from timetable import (  # noqa: E402
+    FACULTIES,
+    FACULTIES_ORDER,
     Lesson,
     TimetableClient,
+    faculty_name,
+    faculty_short,
     format_day_message,
     format_week_message,
     parse_ics,
@@ -78,6 +82,15 @@ class ParseTests(unittest.TestCase):
         all_day = self.lessons[2]
         self.assertTrue(all_day.all_day)
         self.assertEqual(all_day.time_range(), "весь день")
+
+
+class FacultyTests(unittest.TestCase):
+    def test_metadata(self) -> None:
+        self.assertTrue(FACULTIES_ORDER)
+        self.assertEqual(set(FACULTIES_ORDER), set(FACULTIES))
+        self.assertIn("Факультет", faculty_name("fit"))
+        self.assertEqual(faculty_short("fit"), "ФИТ")
+        self.assertEqual(faculty_name("unknown"), "unknown")
 
 
 class ClientTests(unittest.TestCase):

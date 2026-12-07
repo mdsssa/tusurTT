@@ -6,7 +6,7 @@ import html
 import logging
 import re
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from time import monotonic
 from typing import Iterable
@@ -33,6 +33,47 @@ WEEKDAYS_CAP = (
     "Понедельник", "Вторник", "Среда", "Четверг",
     "Пятница", "Суббота", "Воскресенье",
 )
+WEEKDAYS_SHORT = ("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
+
+# Коды и названия факультетов ТУСУР с сайта timetable.tusur.ru.
+FACULTIES = {
+    "fit": "Факультет инновационных технологий",
+    "fvs": "Факультет вычислительных систем",
+    "fsu": "Факультет систем управления",
+    "iret": "Институт радиоэлектронной техники",
+    "ef": "Экономический факультет",
+    "gf": "Гуманитарный факультет",
+    "yuf": "Юридический факультет",
+    "fb": "Факультет безопасности",
+    "fdo": "Факультет дистанционного обучения",
+    "pish": "Передовая инженерная школа электронного приборостроения",
+    "aspirantura": "Аспирантура",
+}
+FACULTY_SHORT = {
+    "fit": "ФИТ",
+    "fvs": "ФВС",
+    "fsu": "ФСУ",
+    "iret": "ИРЭТ",
+    "ef": "ЭФ",
+    "gf": "ГФ",
+    "yuf": "ЮФ",
+    "fb": "ФБ",
+    "fdo": "ФДО",
+    "pish": "ПИШ",
+    "aspirantura": "Аспирантура",
+}
+FACULTIES_ORDER = (
+    "fit", "fvs", "fsu", "iret", "ef", "gf",
+    "yuf", "fb", "fdo", "pish", "aspirantura",
+)
+
+
+def faculty_name(code: str) -> str:
+    return FACULTIES.get(code, code)
+
+
+def faculty_short(code: str) -> str:
+    return FACULTY_SHORT.get(code, code)
 
 TELEGRAM_LIMIT = 4096
 
