@@ -39,7 +39,7 @@ class TimeValidationTests(unittest.TestCase):
 class StoreTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
-        self.path = Path(self.tmp.name) / "subscribers.json"
+        self.path = Path(self.tmp.name) / "bot.db"
         self.store = SubscriberStore(self.path, default_group="025", default_time="20:00")
 
     def tearDown(self) -> None:
@@ -99,29 +99,49 @@ class StoreTests(unittest.TestCase):
         reloaded = SubscriberStore(self.path, default_group="025", default_time="20:00")
         self.assertFalse(reloaded.get(1)["subscribed"])
 
-    def test_old_records_get_default_faculty(self) -> None:
-        self.path.write_text(
-            json.dumps({"chats": {"7": {"group": "8-1", "send_time": "19:00"}}}),
+    def test_json_migration(self) -> None:
+        json_path = Path(self.tmp.name) / "subscribers.json"
+        json_path.write_text(
+            json.dumps(
+                {
+                    "chats": {
+                        "7": {
+                            "faculty": "fet",
+                            "group": "8-1",
+                            "send_time": "19:00",
+                            "subscribed": False,
+                            "friends": [
+                                {"name": "Иван", "faculty": "fit", "group": "025"}
+                            ],
+                        }
+                    }
+                }
+            ),
             encoding="utf-8",
         )
+        db_path = Path(self.tmp.name) / "migrated.db"
         store = SubscriberStore(
-            self.path,
+            db_path,
             default_group="025",
             default_time="20:00",
             default_faculty="fit",
         )
-        self.assertEqual(store.get(7)["faculty"], "fit")
-        self.assertEqual(store.get(7)["group"], "8-1")
-        self.assertEqual(store.get(7)["friends"], [])
-        self.assertTrue(store.get(7)["subscribed"])
+        prefs = store.get(7)
+        self.assertEqual(prefs["faculty"], "fet")
+        self.assertEqual(prefs["group"], "8-1")
+        self.assertFalse(prefs["subscribed"])
+        self.assertEqual(prefs["friends"][0]["name"], "Иван")
+        self.assertFalse(json_path.exists())
+        self.assertTrue((Path(self.tmp.name) / "subscribers.json.migrated").exists())
 
-    def test_corrupt_file_does_not_crash(self) -> None:
-        self.path.write_text("not json", encoding="utf-8")
-        store = SubscriberStore(self.path, default_group="025", default_time="20:00")
+    def test_corrupt_json_migration_does_not_crash(self) -> None:
+        json_path = Path(self.tmp.name) / "subscribers.json"
+        json_path.write_text("not json", encoding="utf-8")
+        db_path = Path(self.tmp.name) / "corrupt.db"
+        store = SubscriberStore(db_path, default_group="025", default_time="20:00")
         self.assertEqual(store.all(), [])
         store.ensure(5)
-        data = json.loads(self.path.read_text(encoding="utf-8"))
-        self.assertIn("5", data["chats"])
+        self.assertEqual(store.get(5)["group"], "025")
 
 
 if __name__ == "__main__":

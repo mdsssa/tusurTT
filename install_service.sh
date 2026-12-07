@@ -78,7 +78,7 @@ fi
 
 if [ ! -f "$PROJECT_DIR/.env" ]; then
     echo "Ошибка: не найден $PROJECT_DIR/.env" >&2
-    echo "Создай его: cp .env.example .env и вставь токен (или запусти python setup.py)." >&2
+    echo "Создай его: cp .env.example .env и вставь токен от @BotFather." >&2
     exit 1
 fi
 

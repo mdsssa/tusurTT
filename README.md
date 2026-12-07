@@ -13,7 +13,7 @@ instead of scraping HTML.
 - Unsubscribe from delivery without losing the profile or friends
 - On-demand schedule for today, tomorrow, and the current week
 - Per-chat faculty, group, and delivery time
-- Multi-user support with a JSON subscriber file
+- Multi-user support backed by SQLite
 
 ## Requirements
 
@@ -32,8 +32,7 @@ python3 -m venv .venv
 cp .env.example .env
 ```
 
-Put the bot token into `.env` (or run `.venv/bin/python setup.py` to validate and save it),
-then start the bot:
+Put the bot token into `.env`, then start the bot:
 
 ```bash
 .venv/bin/python bot.py
@@ -49,11 +48,14 @@ Settings are read from `.env`:
 | `FACULTY` | `fit` | Default faculty code |
 | `GROUP` | `025` | Default group number |
 | `SEND_TIME` | `20:00` | Daily delivery time |
-| `DATA_FILE` | `subscribers.json` | Subscriber storage |
+| `DATA_FILE` | `bot.db` | SQLite database file |
 | `CACHE_TTL` | `1800` | iCal cache lifetime, seconds |
 | `SCHEDULER_TICK` | `30` | Delivery check interval, seconds |
 | `MAX_FRIENDS` | `10` | Maximum friends per chat |
 | `HTTP_TIMEOUT` | `20` | Timetable request timeout, seconds |
+
+Profiles, friends, and subscriptions are stored in SQLite (`bot.db`).
+An existing `subscribers.json` is migrated automatically on first start.
 
 ## Commands
 

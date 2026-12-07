@@ -4,6 +4,10 @@ venv/
 __pycache__/
 *.pyc
 subscribers.json
+subscribers.json.migrated
+*.db
+*.db-wal
+*.db-shm
 *.ics
 page.html
 .DS_Store
