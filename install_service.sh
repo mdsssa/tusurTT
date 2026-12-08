@@ -119,8 +119,8 @@ Wants=network-online.target
 Type=simple
 User=${RUN_USER}
 Group=${RUN_GROUP}
-WorkingDirectory=\"${PROJECT_DIR}\"
-ExecStart=\"${PYTHON}\" \"${PROJECT_DIR}/bot.py\"
+WorkingDirectory=${PROJECT_DIR}
+ExecStart=${PYTHON} ${PROJECT_DIR}/bot.py
 Environment=PYTHONUNBUFFERED=1
 Restart=always
 RestartSec=5
@@ -136,7 +136,14 @@ echo "  польз.:  $RUN_USER"
 printf '%s\n' "$UNIT_CONTENT" | run_root tee "$UNIT_PATH" >/dev/null
 run_root systemctl daemon-reload
 run_root systemctl enable "$SERVICE_NAME"
-run_root systemctl restart "$SERVICE_NAME"
+
+if ! run_root systemctl restart "$SERVICE_NAME"; then
+    echo
+    echo "Не удалось запустить службу. Диагностика:" >&2
+    run_root systemctl status "$SERVICE_NAME" --no-pager || true
+    run_root journalctl -u "$SERVICE_NAME" -n 50 --no-pager || true
+    exit 1
+fi
 
 sleep 2
 echo
