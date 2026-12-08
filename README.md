@@ -40,14 +40,11 @@ Put the bot token into `.env`, then start the bot:
 
 ## Configuration
 
-Settings are read from `.env`:
+`.env` contains the bot token and optional infrastructure settings. Faculty, group, and delivery time are configured in the bot itself:
 
 | Variable | Default | Description |
 |---|---|---|
 | `BOT_TOKEN` | — | Bot token from @BotFather, required |
-| `FACULTY` | `fit` | Default faculty code |
-| `GROUP` | `025` | Default group number |
-| `SEND_TIME` | `20:00` | Daily delivery time |
 | `DATA_FILE` | `bot.db` | SQLite database file |
 | `CACHE_TTL` | `1800` | iCal cache lifetime, seconds |
 | `SCHEDULER_TICK` | `30` | Delivery check interval, seconds |

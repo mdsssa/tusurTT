@@ -22,9 +22,9 @@ def _env(name: str, default: str) -> str:
 
 
 BOT_TOKEN = _env("BOT_TOKEN", "")
-FACULTY = _env("FACULTY", "fit")
-DEFAULT_GROUP = _env("GROUP", "025")
-DEFAULT_SEND_TIME = _env("SEND_TIME", "20:00")
+FACULTY = "fit"
+DEFAULT_GROUP = "025"
+DEFAULT_SEND_TIME = "20:00"
 DATA_FILE = Path(_env("DATA_FILE", str(BASE_DIR / "bot.db")))
 CACHE_TTL = int(_env("CACHE_TTL", "1800"))
 SCHEDULER_TICK = max(5, int(_env("SCHEDULER_TICK", "30")))
