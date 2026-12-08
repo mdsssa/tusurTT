@@ -31,6 +31,19 @@ SCHEDULER_TICK = max(5, int(_env("SCHEDULER_TICK", "30")))
 HTTP_TIMEOUT = int(_env("HTTP_TIMEOUT", "20"))
 MAX_FRIENDS = max(1, int(_env("MAX_FRIENDS", "10")))
 
+ADMIN_IDS = {
+    int(part.strip())
+    for part in _env("ADMIN_IDS", "").replace(";", ",").split(",")
+    if part.strip().isdigit()
+}
+
+
+def is_admin(chat_id: int | str) -> bool:
+    try:
+        return int(chat_id) in ADMIN_IDS
+    except (TypeError, ValueError):
+        return False
+
 GROUP_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 FACULTY_RE = GROUP_RE
 TIME_RE = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")

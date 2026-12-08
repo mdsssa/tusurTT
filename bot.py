@@ -26,6 +26,7 @@ from timetable import (
     TimetableError,
     faculty_name,
     faculty_short,
+    format_date,
     format_date_range,
     format_day_message,
     split_message,
@@ -56,6 +57,7 @@ COMMANDS = [
     ("friends", "расписание друзей"),
     ("time", "время рассылки, например /time 21:30"),
     ("profile", "профиль"),
+    ("id", "узнать свой telegram id"),
     ("cancel", "отменить действие"),
     ("stop", "отписаться от рассылки"),
     ("help", "справка"),
@@ -109,6 +111,7 @@ def main() -> None:
         cache_ttl=config.CACHE_TTL,
         timeout=config.HTTP_TIMEOUT,
     )
+    telebot.apihelper.ENABLE_MIDDLEWARE = True
     bot = telebot.TeleBot(config.BOT_TOKEN, parse_mode="HTML")
     stop_event = threading.Event()
 
@@ -176,14 +179,15 @@ def main() -> None:
             )
         return markup
 
-    def main_keyboard() -> InlineKeyboardMarkup:
-        return make_keyboard(
-            [
-                [("Сегодня", "menu:today"), ("Завтра", "menu:tomorrow")],
-                [("Неделя", "menu:week"), ("Друзья", "menu:friends")],
-                [("Профиль", "menu:profile")],
-            ]
-        )
+    def main_keyboard(chat_id: int | str | None = None) -> InlineKeyboardMarkup:
+        rows: list[list[tuple[str, str]]] = [
+            [("Сегодня", "menu:today"), ("Завтра", "menu:tomorrow")],
+            [("Неделя", "menu:week"), ("Друзья", "menu:friends")],
+            [("Профиль", "menu:profile")],
+        ]
+        if chat_id is not None and config.is_admin(chat_id):
+            rows.append([("Админ-панель", "admin:stats")])
+        return make_keyboard(rows)
 
     def week_keyboard(start: date) -> InlineKeyboardMarkup:
         rows: list[list[tuple[str, str]]] = []
@@ -353,7 +357,7 @@ def main() -> None:
             view_registration(chat_id, call)
             return
         text = menu_text(prefs)
-        keyboard = main_keyboard()
+        keyboard = main_keyboard(chat_id)
         if call is not None:
             render(call, text, keyboard)
         else:
@@ -391,6 +395,82 @@ def main() -> None:
                 chat_id, text, reply_markup=keyboard, disable_web_page_preview=True
             )
 
+    def view_admin(
+        chat_id: int | str, call: telebot.types.CallbackQuery | None = None
+    ) -> None:
+        if not config.is_admin(chat_id):
+            view_main(chat_id, call)
+            return
+        stats = store.stats(today())
+        events = stats["events"]
+        text = (
+            "<b>Админ-панель</b>\n\n"
+            f"Пользователей: <b>{stats['total_users']}</b>\n"
+            f"С подпиской: <b>{stats['subscribed']}</b>\n"
+            f"Друзей: <b>{stats['friends']}</b>\n\n"
+            f"<b>Сегодня, {html.escape(format_date(today()))}</b>\n"
+            f"Активных: {stats['active_today']}\n"
+            f"Просмотров расписания: {events.get('schedule', 0)}\n"
+            f"Регистраций: {events.get('registration', 0)}\n"
+            f"Добавлений друзей: {events.get('friend_add', 0)}\n"
+            f"Отправлено рассылок: {events.get('daily_sent', 0)}\n"
+            f"Всего действий: {stats['actions_today']}"
+        )
+        keyboard = make_keyboard(
+            [
+                [("Обновить", "admin:stats")],
+                [("Пользователи", "admin:users")],
+                [("В главное меню", "menu:main")],
+            ]
+        )
+        if call is not None:
+            render(call, text, keyboard)
+        else:
+            bot.send_message(
+                chat_id, text, reply_markup=keyboard, disable_web_page_preview=True
+            )
+
+    def view_admin_users(
+        chat_id: int | str, call: telebot.types.CallbackQuery | None = None
+    ) -> None:
+        if not config.is_admin(chat_id):
+            view_main(chat_id, call)
+            return
+        stats = store.stats(today())
+        users = store.users_overview(20)
+        lines = [
+            "<b>Пользователи</b>",
+            f"Всего: <b>{stats['total_users']}</b>",
+            "",
+        ]
+        if not users:
+            lines.append("Пока никого.")
+        else:
+            for index, user in enumerate(users, start=1):
+                subscribed = "подписка вкл" if user["subscribed"] else "подписка выкл"
+                lines.append(
+                    f"{index}. <code>{html.escape(str(user['chat_id']))}</code> — "
+                    f"{html.escape(faculty_short(str(user['faculty'])))} / "
+                    f"{html.escape(str(user['group']))}, {subscribed}, "
+                    f"друзей: {user['friends']}"
+                )
+        keyboard = make_keyboard(
+            [
+                [("Назад", "admin:stats")],
+                [("В главное меню", "menu:main")],
+            ]
+        )
+        while len("\n".join(lines)) > 3800 and len(lines) > 3:
+            lines.pop()
+            lines.append("...")
+        text = "\n".join(lines)
+        if call is not None:
+            render(call, text, keyboard)
+        else:
+            bot.send_message(
+                chat_id, text, reply_markup=keyboard, disable_web_page_preview=True
+            )
+
     def view_week(
         chat_id: int | str, call: telebot.types.CallbackQuery | None = None
     ) -> None:
@@ -398,6 +478,7 @@ def main() -> None:
         if prefs is None:
             view_registration(chat_id, call)
             return
+        store.record_event(chat_id, "schedule", today())
         monday = today() - timedelta(days=today().weekday())
         text = (
             "<b>Расписание на неделю</b>\n"
@@ -675,6 +756,7 @@ def main() -> None:
             }
         )
         save_friends(chat_id, friends)
+        store.record_event(chat_id, "friend_add", today())
         clear_pending(chat_id)
         bot.send_message(
             chat_id,
@@ -704,6 +786,7 @@ def main() -> None:
             text = "Не удалось получить расписание с сайта ТУСУР. Попробуй позже."
             keyboard = day_keyboard()
         else:
+            store.record_event(chat_id, "schedule", today())
             text = format_day_message(lessons, target, tz, heading)
             keyboard = day_keyboard()
 
@@ -763,6 +846,7 @@ def main() -> None:
     def save_registration(chat_id: int | str, group: str, state: dict[str, str]) -> None:
         faculty = state.get("faculty") or config.FACULTY
         store.update(chat_id, faculty=faculty, group=group)
+        store.record_event(chat_id, "registration", today())
         clear_pending(chat_id)
         bot.send_message(
             chat_id,
@@ -792,6 +876,21 @@ def main() -> None:
         if "blocked" in description or "chat not found" in description:
             if store.remove(chat_id):
                 LOG.info("Чат %s заблокировал бота, удалён из рассылки", chat_id)
+
+    @bot.middleware_handler(update_types=["message", "callback_query"])
+    def track_activity(bot_instance, update) -> None:
+        try:
+            if isinstance(update, telebot.types.CallbackQuery):
+                if update.message is None:
+                    return
+                chat_id = update.message.chat.id
+            elif isinstance(update, telebot.types.Message):
+                chat_id = update.chat.id
+            else:
+                return
+            store.record_active(chat_id, today())
+        except Exception:
+            LOG.exception("Не удалось записать активность")
 
     # ------------------------------------------------------------------
     # Команды
@@ -843,8 +942,15 @@ def main() -> None:
                 "Управление находится в главном меню. Команды /today, /tomorrow "
                 "и /week тоже работают."
             )
-            keyboard = main_keyboard()
+            keyboard = main_keyboard(chat_id)
         bot.send_message(chat_id, text, reply_markup=keyboard, disable_web_page_preview=True)
+
+    @bot.message_handler(commands=["id"])
+    def cmd_id(message: telebot.types.Message) -> None:
+        text = f"Твой Telegram ID: <code>{message.chat.id}</code>"
+        if config.is_admin(message.chat.id):
+            text += "\nРоль: админ."
+        bot.reply_to(message, text)
 
     @bot.message_handler(commands=["today"])
     def cmd_today(message: telebot.types.Message) -> None:
@@ -901,7 +1007,7 @@ def main() -> None:
         bot.send_message(
             chat_id,
             "Рассылка отключена. Профиль и доступ к расписанию сохранены.",
-            reply_markup=main_keyboard(),
+            reply_markup=main_keyboard(chat_id),
         )
 
     @bot.message_handler(func=lambda message: True, content_types=["text"])
@@ -1189,6 +1295,14 @@ def main() -> None:
                 clear_pending(chat_id)
                 view_friends(chat_id, call)
 
+            elif data in ("admin:stats", "admin:users"):
+                if not config.is_admin(chat_id):
+                    view_main(chat_id, call)
+                elif data == "admin:stats":
+                    view_admin(chat_id, call)
+                else:
+                    view_admin_users(chat_id, call)
+
             else:
                 view_main(chat_id, call)
         except Exception:
@@ -1253,6 +1367,7 @@ def main() -> None:
                     text = format_day_message(lessons, target, tz, heading)
                     send_long(chat_id, text, menu_button_keyboard())
                     store.mark_delivered(chat_id, target)
+                    store.record_event(chat_id, "daily_sent", today())
                 except ApiTelegramException as exc:
                     handle_blocked(chat_id, exc)
                     LOG.exception("Telegram API отказал для чата %s", chat_id)

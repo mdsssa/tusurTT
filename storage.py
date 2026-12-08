@@ -34,6 +34,15 @@ CREATE TABLE IF NOT EXISTS friends (
 );
 
 CREATE INDEX IF NOT EXISTS idx_friends_chat_id ON friends(chat_id);
+
+CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    day TEXT NOT NULL,
+    chat_id TEXT NOT NULL,
+    kind TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_events_day ON events(day);
 """
 
 
@@ -295,6 +304,96 @@ class SubscriberStore:
             )
             self._conn.commit()
             return cursor.rowcount > 0
+
+    def record_active(self, chat_id: int | str, day: date) -> None:
+        """Отмечает уникальную активность пользователя за день."""
+        key = str(chat_id)
+        day_str = day.isoformat()
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO events (day, chat_id, kind)
+                SELECT ?, ?, 'active'
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM events
+                    WHERE day = ? AND chat_id = ? AND kind = 'active'
+                )
+                """,
+                (day_str, key, day_str, key),
+            )
+            self._conn.commit()
+
+    def record_event(self, chat_id: int | str, kind: str, day: date) -> None:
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO events (day, chat_id, kind) VALUES (?, ?, ?)",
+                (day.isoformat(), str(chat_id), kind),
+            )
+            self._conn.commit()
+
+    def stats(self, day: date) -> dict[str, Any]:
+        day_str = day.isoformat()
+        with self._lock:
+            total_users = self._conn.execute(
+                "SELECT COUNT(*) FROM users"
+            ).fetchone()[0]
+            subscribed = self._conn.execute(
+                "SELECT COUNT(*) FROM users WHERE subscribed = 1"
+            ).fetchone()[0]
+            total_friends = self._conn.execute(
+                "SELECT COUNT(*) FROM friends"
+            ).fetchone()[0]
+            active_today = self._conn.execute(
+                """
+                SELECT COUNT(DISTINCT chat_id) FROM events
+                WHERE day = ? AND kind = 'active'
+                """,
+                (day_str,),
+            ).fetchone()[0]
+            rows = self._conn.execute(
+                """
+                SELECT kind, COUNT(*) AS count FROM events
+                WHERE day = ? GROUP BY kind
+                """,
+                (day_str,),
+            ).fetchall()
+
+        events = {row["kind"]: row["count"] for row in rows}
+        return {
+            "total_users": total_users,
+            "subscribed": subscribed,
+            "friends": total_friends,
+            "active_today": active_today,
+            "events": events,
+            "actions_today": sum(events.values()),
+        }
+
+    def users_overview(self, limit: int = 10) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT u.chat_id, u.faculty, u.group_name, u.send_time,
+                       u.subscribed, u.last_sent,
+                       (SELECT COUNT(*) FROM friends f
+                        WHERE f.chat_id = u.chat_id) AS friends_count
+                FROM users u
+                ORDER BY u.rowid DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+        return [
+            {
+                "chat_id": row["chat_id"],
+                "faculty": row["faculty"],
+                "group": row["group_name"],
+                "send_time": row["send_time"],
+                "subscribed": bool(row["subscribed"]),
+                "last_sent": row["last_sent"],
+                "friends": row["friends_count"],
+            }
+            for row in rows
+        ]
 
     def mark_delivered(self, chat_id: int | str, target: date) -> None:
         """Запоминает дату расписания, которое уже отправлено."""

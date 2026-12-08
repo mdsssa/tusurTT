@@ -99,6 +99,29 @@ class StoreTests(unittest.TestCase):
         reloaded = SubscriberStore(self.path, default_group="025", default_time="20:00")
         self.assertFalse(reloaded.get(1)["subscribed"])
 
+    def test_stats_and_active_dedup(self) -> None:
+        day = date(2026, 12, 8)
+        self.store.ensure(1)
+        self.store.ensure(2)
+        self.store.record_active(1, day)
+        self.store.record_active(1, day)
+        self.store.record_active(2, day)
+        self.store.record_event(1, "schedule", day)
+        self.store.record_event(1, "schedule", day)
+        self.store.record_event(1, "registration", day)
+
+        stats = self.store.stats(day)
+        self.assertEqual(stats["total_users"], 2)
+        self.assertEqual(stats["subscribed"], 2)
+        self.assertEqual(stats["active_today"], 2)
+        self.assertEqual(stats["events"]["schedule"], 2)
+        self.assertEqual(stats["events"]["registration"], 1)
+        self.assertEqual(stats["actions_today"], 5)
+
+        users = self.store.users_overview()
+        self.assertEqual(len(users), 2)
+        self.assertEqual(users[0]["chat_id"], "2")
+
     def test_json_migration(self) -> None:
         json_path = Path(self.tmp.name) / "subscribers.json"
         json_path.write_text(

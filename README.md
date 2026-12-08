@@ -13,6 +13,7 @@ instead of scraping HTML.
 - Unsubscribe from delivery without losing the profile or friends
 - On-demand schedule for today, tomorrow, and the current week
 - Per-chat faculty, group, and delivery time
+- Admin panel with today's usage stats, available only to IDs from `ADMIN_IDS`
 - Multi-user support backed by SQLite
 
 ## Requirements
@@ -45,6 +46,7 @@ Put the bot token into `.env`, then start the bot:
 | Variable | Default | Description |
 |---|---|---|
 | `BOT_TOKEN` | — | Bot token from @BotFather, required |
+| `ADMIN_IDS` | — | Comma-separated Telegram IDs allowed to open the admin panel |
 | `DATA_FILE` | `bot.db` | SQLite database file |
 | `CACHE_TTL` | `1800` | iCal cache lifetime, seconds |
 | `SCHEDULER_TICK` | `30` | Delivery check interval, seconds |
@@ -69,6 +71,7 @@ An existing `subscribers.json` is migrated automatically on first start.
 | `/friends` | Friends list and their schedules |
 | `/time 21:30` | Set the daily delivery time |
 | `/profile` | Show profile and delivery settings |
+| `/id` | Show your Telegram ID (for `ADMIN_IDS`) |
 | `/cancel` | Cancel registration |
 | `/stop` | Disable daily delivery (profile is kept) |
 
@@ -84,3 +87,7 @@ On a Linux host with systemd, `./install_service.sh` installs and starts
 ```
 
 The parser, message formatting, storage, and validation logic are covered by unit tests.
+
+To enable the admin panel, run `/id`, put the returned ID into `ADMIN_IDS` in `.env`,
+and restart the bot. The admin panel shows users, subscriptions, friends, and
+today's activity counters.
