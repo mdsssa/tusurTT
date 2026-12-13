@@ -34,8 +34,7 @@ from timetable import (
 
 LOG = logging.getLogger("tusur-bot")
 
-# До полудня отправляем расписание на сегодня, после — на завтра.
-# Если бот был выключен, догоняем отправку только в течение 4 часов.
+
 DAY_SWITCH_HOUR = 12
 CATCHUP_WINDOW = timedelta(hours=4)
 
@@ -137,9 +136,7 @@ def main() -> None:
         LOG.exception("Не удалось подключиться к Telegram. Проверь интернет.")
         sys.exit(1)
 
-    # ------------------------------------------------------------------
-    # Общие помощники
-    # ------------------------------------------------------------------
+
     def today() -> date:
         return datetime.now(tz).date()
 
@@ -431,39 +428,64 @@ def main() -> None:
             )
 
     def view_admin_users(
-        chat_id: int | str, call: telebot.types.CallbackQuery | None = None
+        chat_id: int | str,
+        page: int = 0,
+        call: telebot.types.CallbackQuery | None = None,
+        per_page: int = 10,
     ) -> None:
         if not config.is_admin(chat_id):
             view_main(chat_id, call)
             return
-        stats = store.stats(today())
-        users = store.users_overview(20)
+
+        page = max(0, page)
+        total, users = store.users_page(page, per_page)
+        pages = max(1, (total + per_page - 1) // per_page)
+        if page >= pages:
+            page = pages - 1
+            total, users = store.users_page(page, per_page)
+
         lines = [
             "<b>Пользователи</b>",
-            f"Всего: <b>{stats['total_users']}</b>",
+            f"Всего: <b>{total}</b> · страница {page + 1}/{pages}",
             "",
         ]
         if not users:
             lines.append("Пока никого.")
         else:
-            for index, user in enumerate(users, start=1):
+            for index, user in enumerate(users, start=page * per_page + 1):
+                username = str(user.get("username") or "").strip()
+                first_name = str(user.get("first_name") or "").strip()
+                if username and first_name:
+                    title = f"@{username} ({first_name})"
+                elif username:
+                    title = f"@{username}"
+                elif first_name:
+                    title = first_name
+                else:
+                    title = "без username"
                 subscribed = "подписка вкл" if user["subscribed"] else "подписка выкл"
+                lines.append(f"{index}. <b>{html.escape(title)}</b>")
                 lines.append(
-                    f"{index}. <code>{html.escape(str(user['chat_id']))}</code> — "
                     f"{html.escape(faculty_short(str(user['faculty'])))} / "
                     f"{html.escape(str(user['group']))}, {subscribed}, "
-                    f"друзей: {user['friends']}"
+                    f"друзей: {user['friends']}, "
+                    f"id: <code>{html.escape(str(user['chat_id']))}</code>"
                 )
-        keyboard = make_keyboard(
-            [
-                [("Назад", "admin:stats")],
-                [("В главное меню", "menu:main")],
-            ]
-        )
-        while len("\n".join(lines)) > 3800 and len(lines) > 3:
-            lines.pop()
-            lines.append("...")
+
+        rows: list[list[tuple[str, str]]] = []
+        nav: list[tuple[str, str]] = []
+        if page > 0:
+            nav.append(("Назад", f"admin:users:{page - 1}"))
+        if page < pages - 1:
+            nav.append(("Вперёд", f"admin:users:{page + 1}"))
+        if nav:
+            rows.append(nav)
+        rows.append([("Обновить", f"admin:users:{page}")])
+        rows.append([("К админ-панели", "admin:stats")])
+        rows.append([("В главное меню", "menu:main")])
+
         text = "\n".join(lines)
+        keyboard = make_keyboard(rows)
         if call is not None:
             render(call, text, keyboard)
         else:
@@ -843,9 +865,20 @@ def main() -> None:
                 chat_id, text, reply_markup=keyboard, disable_web_page_preview=True
             )
 
-    def save_registration(chat_id: int | str, group: str, state: dict[str, str]) -> None:
+    def save_registration(
+        chat_id: int | str,
+        group: str,
+        state: dict[str, str],
+        user: telebot.types.User,
+    ) -> None:
         faculty = state.get("faculty") or config.FACULTY
-        store.update(chat_id, faculty=faculty, group=group)
+        store.update(
+            chat_id,
+            faculty=faculty,
+            group=group,
+            username=user.username,
+            first_name=user.first_name,
+        )
         store.record_event(chat_id, "registration", today())
         clear_pending(chat_id)
         bot.send_message(
@@ -889,6 +922,9 @@ def main() -> None:
             else:
                 return
             store.record_active(chat_id, today())
+            store.update_identity(
+                chat_id, update.from_user.username, update.from_user.first_name
+            )
         except Exception:
             LOG.exception("Не удалось записать активность")
 
@@ -1094,7 +1130,7 @@ def main() -> None:
                     "Проверь номер и введи ещё раз, либо /cancel.",
                 )
                 return
-            save_registration(chat_id, group, state)
+            save_registration(chat_id, group, state, message.from_user)
             return
 
         if step == "time":
@@ -1295,13 +1331,23 @@ def main() -> None:
                 clear_pending(chat_id)
                 view_friends(chat_id, call)
 
-            elif data in ("admin:stats", "admin:users"):
-                if not config.is_admin(chat_id):
-                    view_main(chat_id, call)
-                elif data == "admin:stats":
+            elif data == "admin:stats":
+                if config.is_admin(chat_id):
                     view_admin(chat_id, call)
                 else:
-                    view_admin_users(chat_id, call)
+                    view_main(chat_id, call)
+
+            elif data == "admin:users" or data.startswith("admin:users:"):
+                if not config.is_admin(chat_id):
+                    view_main(chat_id, call)
+                else:
+                    page = 0
+                    if data.startswith("admin:users:"):
+                        try:
+                            page = int(data.rsplit(":", 1)[1])
+                        except ValueError:
+                            page = 0
+                    view_admin_users(chat_id, page, call)
 
             else:
                 view_main(chat_id, call)

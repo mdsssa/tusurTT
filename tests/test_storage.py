@@ -118,9 +118,33 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(stats["events"]["registration"], 1)
         self.assertEqual(stats["actions_today"], 5)
 
-        users = self.store.users_overview()
+        total, users = self.store.users_page(0)
+        self.assertEqual(total, 2)
         self.assertEqual(len(users), 2)
         self.assertEqual(users[0]["chat_id"], "2")
+
+    def test_identity_and_pagination(self) -> None:
+        self.store.ensure(1)
+        self.store.update(1, username="ivan", first_name="Иван")
+        self.store.ensure(2)
+        self.store.update(2, username="petr", first_name="Пётр")
+        self.store.ensure(3)
+
+        total, first_page = self.store.users_page(0, per_page=2)
+        self.assertEqual(total, 3)
+        self.assertEqual([user["chat_id"] for user in first_page], ["3", "2"])
+
+        total, second_page = self.store.users_page(1, per_page=2)
+        self.assertEqual(total, 3)
+        self.assertEqual(len(second_page), 1)
+        self.assertEqual(second_page[0]["chat_id"], "1")
+        self.assertEqual(second_page[0]["username"], "ivan")
+
+        self.store.update_identity(1, "new_ivan", "Новый Иван")
+        _, page = self.store.users_page(0, per_page=10)
+        ivan = next(user for user in page if user["chat_id"] == "1")
+        self.assertEqual(ivan["username"], "new_ivan")
+        self.assertEqual(ivan["first_name"], "Новый Иван")
 
     def test_json_migration(self) -> None:
         json_path = Path(self.tmp.name) / "subscribers.json"

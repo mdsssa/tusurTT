@@ -13,7 +13,7 @@ instead of scraping HTML.
 - Unsubscribe from delivery without losing the profile or friends
 - On-demand schedule for today, tomorrow, and the current week
 - Per-chat faculty, group, and delivery time
-- Admin panel with today's usage stats, available only to IDs from `ADMIN_IDS`
+- Admin panel with today's usage stats, usernames, and a paginated user list, available only to IDs from `ADMIN_IDS`
 - Multi-user support backed by SQLite
 
 ## Requirements
@@ -90,4 +90,4 @@ The parser, message formatting, storage, and validation logic are covered by uni
 
 To enable the admin panel, run `/id`, put the returned ID into `ADMIN_IDS` in `.env`,
 and restart the bot. The admin panel shows users, subscriptions, friends, and
-today's activity counters.
+today's activity counters. The user list is paginated, 10 profiles per page.

@@ -21,7 +21,9 @@ CREATE TABLE IF NOT EXISTS users (
     group_name TEXT NOT NULL,
     send_time TEXT NOT NULL,
     last_sent TEXT,
-    subscribed INTEGER NOT NULL DEFAULT 1
+    subscribed INTEGER NOT NULL DEFAULT 1,
+    username TEXT,
+    first_name TEXT
 );
 
 CREATE TABLE IF NOT EXISTS friends (
@@ -69,12 +71,22 @@ class SubscriberStore:
             self._conn.execute("PRAGMA journal_mode=WAL")
             self._conn.execute("PRAGMA foreign_keys=ON")
             self._conn.executescript(SCHEMA)
+            self._migrate_schema()
             self._conn.commit()
             self._migrate_json()
 
     # ------------------------------------------------------------------
     # Внутреннее
     # ------------------------------------------------------------------
+    def _migrate_schema(self) -> None:
+        """Добавляет новые колонки в уже существующую базу."""
+        columns = {
+            row["name"] for row in self._conn.execute("PRAGMA table_info(users)")
+        }
+        for column in ("username", "first_name"):
+            if column not in columns:
+                self._conn.execute(f"ALTER TABLE users ADD COLUMN {column} TEXT")
+
     def _migrate_json(self) -> None:
         """Одноразовый перенос старого subscribers.json, если база пуста."""
         json_path = self.path.with_name("subscribers.json")
@@ -243,6 +255,8 @@ class SubscriberStore:
             "send_time": "send_time",
             "last_sent": "last_sent",
             "subscribed": "subscribed",
+            "username": "username",
+            "first_name": "first_name",
         }
         friends = values.pop("friends", None)
 
@@ -368,21 +382,36 @@ class SubscriberStore:
             "actions_today": sum(events.values()),
         }
 
-    def users_overview(self, limit: int = 10) -> list[dict[str, Any]]:
+    def update_identity(
+        self, chat_id: int | str, username: str | None, first_name: str | None
+    ) -> None:
         with self._lock:
+            self._conn.execute(
+                "UPDATE users SET username = ?, first_name = ? WHERE chat_id = ?",
+                (username, first_name, str(chat_id)),
+            )
+            self._conn.commit()
+
+    def users_page(
+        self, page: int, per_page: int = 10
+    ) -> tuple[int, list[dict[str, Any]]]:
+        per_page = max(1, per_page)
+        offset = max(0, page) * per_page
+        with self._lock:
+            total = self._conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
             rows = self._conn.execute(
                 """
                 SELECT u.chat_id, u.faculty, u.group_name, u.send_time,
-                       u.subscribed, u.last_sent,
+                       u.subscribed, u.last_sent, u.username, u.first_name,
                        (SELECT COUNT(*) FROM friends f
                         WHERE f.chat_id = u.chat_id) AS friends_count
                 FROM users u
                 ORDER BY u.rowid DESC
-                LIMIT ?
+                LIMIT ? OFFSET ?
                 """,
-                (limit,),
+                (per_page, offset),
             ).fetchall()
-        return [
+        return total, [
             {
                 "chat_id": row["chat_id"],
                 "faculty": row["faculty"],
@@ -390,6 +419,8 @@ class SubscriberStore:
                 "send_time": row["send_time"],
                 "subscribed": bool(row["subscribed"]),
                 "last_sent": row["last_sent"],
+                "username": row["username"],
+                "first_name": row["first_name"],
                 "friends": row["friends_count"],
             }
             for row in rows
