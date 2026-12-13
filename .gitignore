@@ -11,3 +11,4 @@ subscribers.json.migrated
 *.ics
 page.html
 .DS_Store
+.vscode/
