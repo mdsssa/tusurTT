@@ -11,7 +11,8 @@ instead of scraping HTML.
 - Friends list with their own faculty/group schedules
 - Daily schedule delivery at a configured time (default `20:00`)
 - Unsubscribe from delivery without losing the profile or friends
-- On-demand schedule for today, tomorrow, and the current week
+- On-demand schedule for today, tomorrow, the current week, and the next week
+- No Sunday delivery (Sunday has no classes)
 - Per-chat faculty, group, and delivery time
 - Admin panel with today's usage stats, usernames, and a paginated user list, available only to IDs from `ADMIN_IDS`
 - Multi-user support backed by SQLite
@@ -53,7 +54,7 @@ Put the bot token into `.env`, then start the bot:
 | `MAX_FRIENDS` | `10` | Maximum friends per chat |
 | `HTTP_TIMEOUT` | `20` | Timetable request timeout, seconds |
 
-Delivery before `12:00` sends today's schedule; from `12:00` onward it sends tomorrow's.
+Delivery before `12:00` sends today's schedule; from `12:00` onward it sends tomorrow's. If the target date is Sunday, delivery is skipped.
 
 Profiles, friends, and subscriptions are stored in SQLite (`bot.db`).
 An existing `subscribers.json` is migrated automatically on first start.
@@ -68,6 +69,7 @@ An existing `subscribers.json` is migrated automatically on first start.
 | `/today` | Schedule for today |
 | `/tomorrow` | Schedule for tomorrow |
 | `/week` | Schedule for the current week |
+| `/nextweek` | Schedule for the next week |
 | `/friends` | Friends list and their schedules |
 | `/time 21:30` | Set the daily delivery time |
 | `/profile` | Show profile and delivery settings |

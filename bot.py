@@ -53,6 +53,7 @@ COMMANDS = [
     ("today", "расписание на сегодня"),
     ("tomorrow", "расписание на завтра"),
     ("week", "расписание на неделю"),
+    ("nextweek", "расписание на следующую неделю"),
     ("friends", "расписание друзей"),
     ("time", "время рассылки, например /time 21:30"),
     ("profile", "профиль"),
@@ -180,13 +181,14 @@ def main() -> None:
         rows: list[list[tuple[str, str]]] = [
             [("Сегодня", "menu:today"), ("Завтра", "menu:tomorrow")],
             [("Неделя", "menu:week"), ("Друзья", "menu:friends")],
+            [("Следующая неделя", "menu:nextweek")],
             [("Профиль", "menu:profile")],
         ]
         if chat_id is not None and config.is_admin(chat_id):
             rows.append([("Админ-панель", "admin:stats")])
         return make_keyboard(rows)
 
-    def week_keyboard(start: date) -> InlineKeyboardMarkup:
+    def week_keyboard(start: date, week_offset: int = 0) -> InlineKeyboardMarkup:
         rows: list[list[tuple[str, str]]] = []
         row: list[tuple[str, str]] = []
         for offset in range(7):
@@ -202,12 +204,17 @@ def main() -> None:
                 row = []
         if row:
             rows.append(row)
+        if week_offset > 0:
+            rows.append([("Текущая неделя", "menu:week")])
+        else:
+            rows.append([("Следующая неделя", "menu:nextweek")])
         rows.append([("В главное меню", "menu:main")])
         return make_keyboard(rows)
 
-    def day_keyboard() -> InlineKeyboardMarkup:
+    def day_keyboard(week_offset: int = 0) -> InlineKeyboardMarkup:
+        back = "menu:nextweek" if week_offset > 0 else "menu:week"
         return make_keyboard(
-            [[("К неделе", "menu:week"), ("В главное меню", "menu:main")]]
+            [[("К неделе", back), ("В главное меню", "menu:main")]]
         )
 
     def menu_button_keyboard() -> InlineKeyboardMarkup:
@@ -494,20 +501,29 @@ def main() -> None:
             )
 
     def view_week(
-        chat_id: int | str, call: telebot.types.CallbackQuery | None = None
+        chat_id: int | str,
+        call: telebot.types.CallbackQuery | None = None,
+        week_offset: int = 0,
     ) -> None:
         prefs = store.get(chat_id)
         if prefs is None:
             view_registration(chat_id, call)
             return
         store.record_event(chat_id, "schedule", today())
-        monday = today() - timedelta(days=today().weekday())
+        monday = today() - timedelta(days=today().weekday()) + timedelta(
+            days=7 * week_offset
+        )
+        title = (
+            "Расписание на следующую неделю"
+            if week_offset > 0
+            else "Расписание на неделю"
+        )
         text = (
-            "<b>Расписание на неделю</b>\n"
+            f"<b>{title}</b>\n"
             f"<i>{format_date_range(monday, monday + timedelta(days=6))}</i>\n\n"
             "Выбери день:"
         )
-        keyboard = week_keyboard(monday)
+        keyboard = week_keyboard(monday, week_offset)
         if call is not None:
             render(call, text, keyboard)
         else:
@@ -799,6 +815,9 @@ def main() -> None:
             return
         faculty = faculty_of(prefs)
         group = group_of(prefs)
+        target_monday = target - timedelta(days=target.weekday())
+        current_monday = today() - timedelta(days=today().weekday())
+        week_offset = max(0, (target_monday - current_monday).days // 7)
         try:
             lessons = client.get_lessons(group=group, faculty=faculty)
         except TimetableError as exc:
@@ -806,11 +825,11 @@ def main() -> None:
                 "Не удалось получить расписание %s/%s: %s", faculty, group, exc
             )
             text = "Не удалось получить расписание с сайта ТУСУР. Попробуй позже."
-            keyboard = day_keyboard()
+            keyboard = day_keyboard(week_offset)
         else:
             store.record_event(chat_id, "schedule", today())
             text = format_day_message(lessons, target, tz, heading)
-            keyboard = day_keyboard()
+            keyboard = day_keyboard(week_offset)
 
         if call is not None:
             render(call, text, keyboard)
@@ -1006,6 +1025,12 @@ def main() -> None:
             return
         view_week(message.chat.id)
 
+    @bot.message_handler(commands=["nextweek"])
+    def cmd_nextweek(message: telebot.types.Message) -> None:
+        if not require_registration(message):
+            return
+        view_week(message.chat.id, week_offset=1)
+
     @bot.message_handler(commands=["friends"])
     def cmd_friends(message: telebot.types.Message) -> None:
         if not require_registration(message):
@@ -1156,6 +1181,8 @@ def main() -> None:
                     view_day(chat_id, today() + timedelta(days=1), "Расписание на завтра", call)
                 elif data == "menu:week":
                     view_week(chat_id, call)
+                elif data == "menu:nextweek":
+                    view_week(chat_id, call, week_offset=1)
                 elif data in ("menu:profile", "menu:settings"):
                     view_profile(chat_id, call)
                 elif data == "menu:friends":
@@ -1390,6 +1417,8 @@ def main() -> None:
                     continue
 
                 target, heading = delivery_target(scheduled, send_time)
+                if target.weekday() == 6:
+                    continue
                 last_sent = prefs.get("last_sent")
                 if last_sent:
                     try:
